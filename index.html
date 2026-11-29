@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -12,7 +11,6 @@
     :root {
       --bg-void: #05070c;
       --surface: rgba(11, 14, 22, 0.88);
-      --surface-solid: #0b0e16;
       --surface-hover: rgba(255, 255, 255, 0.06);
       --border: rgba(255, 255, 255, 0.11);
       --border-strong: rgba(255, 255, 255, 0.22);
@@ -24,7 +22,6 @@
       --text-secondary: #8a93a6;
       --text-muted: #525a6b;
       --dock-offset: 84px;
-      --selbar-bottom: 64px;
       --font-serif: 'Shippori Mincho', serif;
       --font-sans: 'Noto Sans JP', sans-serif;
       --font-mono: 'IBM Plex Mono', monospace;
@@ -293,65 +290,6 @@
       color: var(--brass);
     }
 
-    /* 選択モード用フローティングバー */
-    .selection-bar {
-      position: fixed;
-      bottom: var(--selbar-bottom);
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 11;
-      display: none;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 8px;
-      width: max-content;
-      max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
-    }
-
-    .selection-bar.visible {
-      display: flex;
-    }
-
-    .selection-count {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      color: var(--brass);
-      padding: 0 4px;
-      white-space: nowrap;
-    }
-
-    .sel-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--text-secondary);
-      padding: 4px 8px;
-      height: 26px;
-      font-family: var(--font-sans);
-      font-size: 11px;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      white-space: nowrap;
-      transition: color 0.15s, background 0.15s, border-color 0.15s;
-    }
-
-    .sel-btn:hover {
-      color: var(--text-primary);
-      background: var(--surface-hover);
-    }
-
-    .sel-btn.danger {
-      color: var(--danger);
-      border-color: rgba(217, 124, 124, 0.35);
-      background: var(--danger-dim);
-    }
-
-    .sel-btn.danger:hover {
-      background: rgba(217, 124, 124, 0.25);
-    }
-
     /* 下部ドック（操作バー） */
     .dock {
       position: fixed;
@@ -416,6 +354,17 @@
       border-color: rgba(217, 124, 124, 0.35);
     }
 
+    .tool-btn.cipher-trigger {
+      color: var(--brass);
+      border-color: rgba(212, 180, 131, 0.32);
+      background: rgba(212, 180, 131, 0.08);
+    }
+
+    .tool-btn.cipher-trigger:hover {
+      background: rgba(212, 180, 131, 0.18);
+      border-color: rgba(212, 180, 131, 0.52);
+    }
+
     .tool-btn.export-btn {
       color: var(--text-primary);
       border-color: var(--border-strong);
@@ -436,64 +385,11 @@
       display: flex;
       align-items: center;
       gap: 4px;
+      transition: opacity 0.2s ease;
     }
 
     .option-bar.muted {
-      opacity: 0.45;
-    }
-
-    .mag-group {
-      display: flex;
-      align-items: center;
-      gap: 2px;
-    }
-
-    .mag-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: 4px;
-      color: var(--text-secondary);
-      font-family: var(--font-mono);
-      font-size: 11px;
-      width: 24px;
-      height: 26px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .mag-btn:hover {
-      color: var(--text-primary);
-    }
-
-    .mag-btn.active {
-      color: var(--brass);
-      border-color: rgba(212, 180, 131, 0.4);
-      background: var(--brass-dim);
-    }
-
-    .spectral-group {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      padding: 0 4px;
-    }
-
-    .spectral-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.25);
-      cursor: pointer;
-      transition: transform 0.15s, box-shadow 0.15s;
-      padding: 0;
-    }
-
-    .spectral-dot.active {
-      transform: scale(1.22);
-      border-color: #ffffff;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
+      opacity: 0.42;
     }
 
     .eraser-group {
@@ -531,65 +427,6 @@
       border-radius: 50%;
       border: 1.3px solid currentColor;
       display: block;
-    }
-
-    .intersect-check {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 0 6px;
-      height: 28px;
-      border-radius: 4px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.02);
-      color: var(--text-secondary);
-      font-size: 11px;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: border-color 0.15s, color 0.15s, background 0.15s;
-    }
-
-    .intersect-check:hover {
-      border-color: var(--border-strong);
-      color: var(--text-primary);
-    }
-
-    .intersect-check input[type="checkbox"] {
-      appearance: none;
-      -webkit-appearance: none;
-      width: 13px;
-      height: 13px;
-      margin: 0;
-      border: 1px solid var(--border-strong);
-      border-radius: 2px;
-      background: transparent;
-      cursor: pointer;
-      position: relative;
-      flex-shrink: 0;
-      transition: background 0.15s, border-color 0.15s;
-    }
-
-    .intersect-check input[type="checkbox"]:checked {
-      background: var(--brass);
-      border-color: var(--brass);
-    }
-
-    .intersect-check input[type="checkbox"]:checked::after {
-      content: '';
-      position: absolute;
-      left: 3.5px;
-      top: 1px;
-      width: 3.5px;
-      height: 7px;
-      border: solid #0b0e16;
-      border-width: 0 1.6px 1.6px 0;
-      transform: rotate(45deg);
-    }
-
-    .intersect-check:has(input:checked) {
-      color: var(--brass);
-      border-color: rgba(212, 180, 131, 0.4);
-      background: var(--brass-dim);
     }
 
     /* 夜空のタイトル銘板（通常編集時はタップ可能） */
@@ -639,15 +476,12 @@
     }
 
     body.editing-text .dock,
-    body.editing-text .selection-bar,
     body.editing-text .plate-caption {
       opacity: 0;
       pointer-events: none;
     }
 
-    /* 言霊入力時はポップオーバーを画面上部に保持するため、背面干渉要素のみ抑える */
     body.editing-cipher .dock,
-    body.editing-cipher .selection-bar,
     body.editing-cipher .plate-caption {
       opacity: 0;
       pointer-events: none;
@@ -708,7 +542,7 @@
       50% { opacity: 0.25; }
     }
 
-    /* 言霊星喚ポップオーバー（画面上部中央に静かに展開） */
+    /* 言霊星喚ポップオーバー */
     .popover-backdrop {
       position: fixed;
       inset: 0;
@@ -973,7 +807,7 @@
         display: inline;
       }
       .tool-btn {
-        padding: 5px 6px;
+        padding: 5px 7px;
       }
       .modal-actions-grid {
         grid-template-columns: 1fr;
@@ -994,8 +828,8 @@
     <span class="brand-sub">天球製図室</span>
   </div>
 
-  <!-- 欄外注釈風マイクロコピー -->
-  <div class="margin-note" id="marginNote">天球に触れて星を灯し、結線で形を編み、銘板から名を授けてください</div>
+  <!-- 銅版画の欄外注釈風マイクロコピー -->
+  <div class="margin-note" id="marginNote">「星喚」で天球に星を招き、結線で星座を編み、銘板から名を授けてください</div>
 
   <!-- 左下テレメトリ -->
   <div class="telemetry" id="telemetry">
@@ -1045,61 +879,29 @@
     <p id="captionStory"></p>
   </div>
 
-  <!-- 選択モード用コンテキストバー -->
-  <div class="chrome selection-bar" id="selectionBar">
-    <span class="selection-count" id="selectionCount">0個選択</span>
-    <button class="sel-btn" id="selectAllBtn" type="button">すべて選択</button>
-    <button class="sel-btn danger" id="deleteSelectedBtn" type="button" style="display:none;">選択を削除</button>
-    <button class="sel-btn" id="deselectAllBtn" type="button" style="display:none;">解除</button>
-  </div>
-
   <!-- 下部ツールバー -->
   <nav class="chrome dock" id="dock" aria-label="製図ツール">
+    <!-- 左端：星を招く（言霊・無作為散星） -->
     <div class="dock-group">
-      <button class="tool-btn active show-label" data-mode="place" type="button" title="長押しで位置を合わせ、離して星を置く (1)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M8 2v3M8 11v3M2 8h3M11 8h3"/><circle cx="8" cy="8" r="1.4"/></svg>
-        <span class="label-text">配置</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="move" type="button" title="星を1つ掴んで位置を調整する (2)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M8 2l-2 2M8 2l2 2M8 14l-2-2M8 14l2-2M2 8l2-2M2 8l2 2M14 8l-2-2M14 8l-2 2"/></svg>
-        <span class="label-text">移動</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="select" type="button" title="範囲選択やタップ選択でまとめて移動・削除 (3)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 5V2.5H5M11 2.5h2.5V5M2.5 11v2.5H5M11 13.5h2.5V11"/><path d="M6.8 2.5h2.4M6.8 13.5h2.4M2.5 6.8v2.4M13.5 6.8v2.4"/></svg>
-        <span class="label-text">選択</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="connect" type="button" title="星同士を繋ぐ (4)">
-        <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><path d="M4.8 10.8L11.2 5.2"/></svg>
-        <span class="label-text">結線</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="erase" type="button" title="押している間触れた星や線を消す (5)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-        <span class="label-text">削除</span>
+      <button class="tool-btn cipher-trigger show-label" id="scatterBtn" type="button" title="言葉から星を呼ぶ／無作為に星を散らす">
+        <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
+        <span class="label-text">星喚</span>
       </button>
     </div>
 
     <div class="dock-sep"></div>
 
-    <!-- 星の等級とスペクトル -->
-    <div class="dock-group option-bar" id="starOptionsBar" title="等級（明るさ）とスペクトル型">
-      <div class="mag-group" id="magGroup">
-        <button class="mag-btn" data-size="5.2" type="button" title="1等星">I</button>
-        <button class="mag-btn active" data-size="3.6" type="button" title="2等星">II</button>
-        <button class="mag-btn" data-size="2.3" type="button" title="3等星">III</button>
-      </div>
-      <div class="spectral-group" id="spectralGroup">
-        <button class="spectral-dot active" data-color="#f2f6ff" style="background:#f2f6ff;" type="button" title="A型（純白）"></button>
-        <button class="spectral-dot" data-color="#9ec5ff" style="background:#9ec5ff;" type="button" title="B型（青白）"></button>
-        <button class="spectral-dot" data-color="#ffe7ba" style="background:#ffe7ba;" type="button" title="G型（黄白）"></button>
-        <button class="spectral-dot" data-color="#ffb88c" style="background:#ffb88c;" type="button" title="K型（橙）"></button>
-      </div>
+    <!-- 作図モード（結線・消線のみ） -->
+    <div class="dock-group">
+      <button class="tool-btn active show-label" data-mode="connect" type="button" title="星同士をタップまたはドラッグで繋ぐ (1)">
+        <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><path d="M4.8 10.8L11.2 5.2"/></svg>
+        <span class="label-text">結線</span>
+      </button>
+      <button class="tool-btn show-label" data-mode="erase" type="button" title="押している間触れた星座線を消す (2)">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        <span class="label-text">消線</span>
+      </button>
     </div>
-
-    <!-- 交点に星を追加チェックボックス -->
-    <label class="intersect-check" title="結線や星の移動で交点が生まれた位置に星を追加します">
-      <input type="checkbox" id="intersectCheck">
-      <span>交点に星</span>
-    </label>
 
     <!-- 消しゴムサイズ（3段階） -->
     <div class="dock-group option-bar muted" id="eraserOptionsBar" title="消しゴムのサイズ（小・中・大）">
@@ -1120,17 +922,13 @@
 
     <!-- 補助アクション -->
     <div class="dock-group">
-      <button class="tool-btn" id="scatterBtn" type="button" title="言葉から星を呼ぶ／無作為に星を散らす">
-        <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
-        <span class="label-text">星喚</span>
-      </button>
       <button class="tool-btn" id="undoBtn" type="button" title="1つ戻す (Ctrl/Cmd+Z)" disabled>
         <svg class="icon" viewBox="0 0 16 16"><path d="M5 6.5H2.5V4"/><path d="M2.8 6.5A5.2 5.2 0 1 1 4 12.2"/></svg>
         <span class="label-text">戻す</span>
       </button>
-      <button class="tool-btn" id="clearBtn" type="button" title="全消去">
+      <button class="tool-btn" id="clearBtn" type="button" title="引いた星座線をすべて消去（星は残ります）">
         <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>
-        <span class="label-text">消去</span>
+        <span class="label-text">線消去</span>
       </button>
     </div>
 
@@ -1175,8 +973,8 @@
         <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </div>
-    <p class="popover-sub">名前や言葉を天球へ捧げると、固有の星図が召喚されます。</p>
-    <input type="text" id="cipherInput" placeholder="名前、推しの名、任意の言葉" maxlength="32">
+    <p class="popover-sub">言葉や名前を種として天球へ星を召喚します。入力した言葉が星図や共有先に残ることはありません。</p>
+    <input type="text" id="cipherInput" placeholder="名前、言葉、任意のテキスト" maxlength="32" autocomplete="off">
     <div class="popover-actions">
       <button class="btn-primary" id="summonCipherBtn" type="button">星を呼ぶ</button>
       <button class="btn-secondary" id="randomScatterBtn" type="button">無作為に散らす</button>
@@ -1235,12 +1033,6 @@
 
     const dock = document.getElementById('dock');
     const marginNote = document.getElementById('marginNote');
-    const selectionBar = document.getElementById('selectionBar');
-    const selectionCountEl = document.getElementById('selectionCount');
-    const selectAllBtn = document.getElementById('selectAllBtn');
-    const deleteSelectedBtn = document.getElementById('deleteSelectedBtn');
-    const deselectAllBtn = document.getElementById('deselectAllBtn');
-
     const inspector = document.getElementById('inspector');
     const inspectorToggle = document.getElementById('inspectorToggle');
     const chevronIcon = document.getElementById('chevronIcon');
@@ -1254,8 +1046,7 @@
     const starCountEl = document.getElementById('starCount');
     const lineCountEl = document.getElementById('lineCount');
     const undoBtn = document.getElementById('undoBtn');
-    const intersectCheck = document.getElementById('intersectCheck');
-    const starOptionsBar = document.getElementById('starOptionsBar');
+    const clearBtn = document.getElementById('clearBtn');
     const eraserOptionsBar = document.getElementById('eraserOptionsBar');
 
     const cipherBackdrop = document.getElementById('cipherBackdrop');
@@ -1278,19 +1069,15 @@
       '4:5': { w: 1200, h: 1500 },
       '9:16': { w: 1080, h: 1920 }
     };
-    const DEFAULT_TITLES = new Set(['', '白鳥の片翼', '無名星図 I']);
 
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = 1;
 
-    let mode = 'connect';
-    let currentSize = 3.6;
-    let currentColor = '#f2f6ff';
+    let mode = 'connect'; // 'connect' | 'erase'
     let eraserRadius = 22;
     let showGrid = true;
     let lineStyle = 'solid';
-    let currentSeedLabel = '';
     let exportRatio = '4:3';
 
     let stars = [];
@@ -1312,21 +1099,9 @@
     let prevPos = { x: 0, y: 0 };
     let pointerPos = { x: width / 2, y: height / 2 };
     let didMove = false;
-    let shiftDownAtStart = false;
-
-    let placingStar = null;
-    let draggingStar = null;
-    let dragSnapshot = null;
-
-    let selectedStarIds = new Set();
-    let isDraggingSelection = false;
-    let selectionDragOrigins = null;
-    let selectionBox = null;
-    let pressedStarInSelect = null;
 
     let selectedStar = null;
     let toggledSameStarInDown = false;
-
     let hoveredStar = null;
     let eraseSnapshot = null;
     let eraseDidDelete = false;
@@ -1336,7 +1111,6 @@
     let isCipherOpen = false;
     let isExportModalOpen = false;
 
-    // プレビュー出力キャッシュ
     let currentPreviewBlob = null;
     let currentPreviewUrl = null;
 
@@ -1348,15 +1122,15 @@
       starFade: 360,
       lineDur: 320,
       captionFade: 750,
-      holdEnd: 1350,
-      totalDur: 0
+      holdEnd: 1350
     };
     let recorderState = {
       recording: false,
       recorder: null,
       chunks: [],
       mimeType: '',
-      ext: 'webm'
+      ext: 'webm',
+      canceled: false
     };
 
     // ユーティリティ
@@ -1414,30 +1188,8 @@
     function syncDockMetric() {
       const dockRect = dock.getBoundingClientRect();
       if (dockRect.height === 0) return;
-
-      const selBarBottom = Math.max(0, height - dockRect.top) + 8;
-      document.documentElement.style.setProperty('--selbar-bottom', `${selBarBottom}px`);
-
-      let topBound = dockRect.top;
-      if (selectionBar.classList.contains('visible')) {
-        const selRect = selectionBar.getBoundingClientRect();
-        if (selRect.height > 0) topBound = selRect.top;
-      }
-      const offset = Math.max(0, height - topBound) + 18;
+      const offset = Math.max(0, height - dockRect.top) + 18;
       document.documentElement.style.setProperty('--dock-offset', `${offset}px`);
-    }
-
-    function syncSelectionUI() {
-      const showBar = !isViewMode && mode === 'select';
-      selectionBar.classList.toggle('visible', showBar);
-      if (showBar) {
-        const n = selectedStarIds.size;
-        selectionCountEl.textContent = n > 0 ? `${n}個選択中` : '範囲ドラッグ・タップで選択';
-        deleteSelectedBtn.style.display = n > 0 ? 'inline-flex' : 'none';
-        deselectAllBtn.style.display = n > 0 ? 'inline-flex' : 'none';
-        selectAllBtn.style.display = stars.length > 0 && n < stars.length ? 'inline-flex' : 'none';
-      }
-      requestAnimationFrame(syncDockMetric);
     }
 
     function resize() {
@@ -1446,7 +1198,6 @@
       width = rect.width || window.innerWidth;
       height = rect.height || window.innerHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      // 動画録画のエンコーダ互換性のため偶数ピクセルに揃える
       canvas.width = Math.round(width * dpr) & ~1;
       canvas.height = Math.round(height * dpr) & ~1;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1481,13 +1232,15 @@
       coordDec.textContent = coord.dec;
       starCountEl.textContent = stars.length;
       lineCountEl.textContent = lines.length;
+      clearBtn.disabled = lines.length === 0;
     }
 
     function cloneState() {
       return {
         stars: stars.map(s => ({ ...s })),
         lines: lines.map(l => ({ ...l })),
-        seed: currentSeedLabel
+        name: nameInput.value,
+        story: storyInput.value
       };
     }
 
@@ -1506,24 +1259,17 @@
       const prev = history.pop();
       stars = prev.stars;
       lines = prev.lines;
-      currentSeedLabel = prev.seed || '';
+      nameInput.value = prev.name !== undefined ? prev.name : nameInput.value;
+      storyInput.value = prev.story !== undefined ? prev.story : storyInput.value;
       clearTransientStates();
-      selectedStarIds.clear();
       undoBtn.disabled = history.length === 0;
+      updateCaption();
       updateTelemetry();
-      syncSelectionUI();
     }
 
     function clearTransientStates() {
       activePointerId = null;
       isPointerDown = false;
-      placingStar = null;
-      draggingStar = null;
-      dragSnapshot = null;
-      isDraggingSelection = false;
-      selectionDragOrigins = null;
-      selectionBox = null;
-      pressedStarInSelect = null;
       selectedStar = null;
       toggledSameStarInDown = false;
       hoveredStar = null;
@@ -1535,7 +1281,7 @@
       return isCipherOpen || isExportModalOpen;
     }
 
-    // 決定論的PRNG（言霊星喚）
+    // 決定論的PRNG（言霊星喚：入力テキストは種としてのみ使い、一切記録・表示しない）
     function fnv1aBytes(str) {
       const bytes = new TextEncoder().encode(str);
       let h = 0x811c9dc5;
@@ -1556,7 +1302,7 @@
       };
     }
 
-    function generateStarsFromSeed(seedString, isRandomSeed = false) {
+    function generateStarsFromSeed(seedString) {
       const cleanSeed = seedString.trim();
       if (!cleanSeed) return;
 
@@ -1570,7 +1316,6 @@
         let nx = 0, ny = 0;
         let placed = false;
         for (let attempt = 0; attempt < 60; attempt++) {
-          // 中心寄りに優雅に分布するボックス型乱数
           const rx = (rng() + rng() - 1) * 0.34;
           const ry = (rng() + rng() - 1) * 0.27 - 0.02;
           const tooClose = generated.some(g => Math.hypot(g.nx - rx, g.ny - ry) < minDist);
@@ -1586,7 +1331,6 @@
           ny = (rng() - 0.5) * 0.44 - 0.02;
         }
 
-        // 等級：最初の1〜2個に1等星を保証しつつ分布
         let size = 3.6;
         if (i === 0 || rng() < 0.18) size = 5.2;
         else if (rng() < 0.45) size = 2.3;
@@ -1603,28 +1347,17 @@
 
       stars = generated;
       lines = [];
-      currentSeedLabel = cleanSeed;
       isolatedGuideMode = 'challenge';
 
-      const currentTitle = nameInput.value.trim();
-      if (DEFAULT_TITLES.has(currentTitle)) {
-        if (isRandomSeed) {
-          nameInput.value = `${cleanSeed} 星群`;
-        } else {
-          const base = cleanSeed.slice(0, 12);
-          nameInput.value = base.endsWith('座') ? base : `${base}座`;
-        }
-        storyInput.value = isRandomSeed
-          ? '無作為の天球から掬い上げられた星群。'
-          : `「${cleanSeed}」の名を宿して天球に招かれた星々。`;
-        updateCaption();
-      }
-
+      // 入力ワードは絶対にタイトル・覚え書きに残さず、白紙から名付けられるようにリセット
+      nameInput.value = '';
+      storyInput.value = '';
+      updateCaption();
       updateTelemetry();
       setMode('connect');
     }
 
-    // URLハッシュ エンコード／デコード
+    // URLハッシュ エンコード／デコード（#chart= のみ、入力ワードは一切含めない）
     function encodeBase64Url(str) {
       const bytes = new TextEncoder().encode(str);
       let bin = '';
@@ -1646,7 +1379,6 @@
         v: 1,
         n: nameInput.value.trim(),
         s: storyInput.value.trim(),
-        sd: currentSeedLabel || '',
         g: showGrid ? 1 : 0,
         ls: lineStyle === 'dashed' ? 1 : 0,
         ch: isChallenge ? 1 : 0,
@@ -1669,87 +1401,72 @@
 
     function loadFromUrlHash() {
       const hash = window.location.hash || '';
-      if (!hash || hash.length < 3) return false;
+      if (!hash || !hash.startsWith('#chart=')) return false;
 
       try {
-        if (hash.startsWith('#seed=')) {
-          const seedStr = decodeURIComponent(hash.slice(6)).trim();
-          if (!seedStr) return false;
-          stars = [];
-          lines = [];
-          history = [];
-          undoBtn.disabled = true;
-          generateStarsFromSeed(seedStr, false);
-          history = [];
-          undoBtn.disabled = true;
-          marginNote.textContent = 'この星群に線を結び、あなただけの星座を編み上げてください';
-          return true;
+        const jsonStr = decodeBase64Url(hash.slice(7));
+        const data = JSON.parse(jsonStr);
+        if (!data || !Array.isArray(data.st) || data.st.length === 0) return false;
+
+        nextId = 1;
+        stars = [];
+        lines = [];
+        history = [];
+        undoBtn.disabled = true;
+
+        const idxToId = [];
+        for (const item of data.st) {
+          if (!Array.isArray(item) || item.length < 2) continue;
+          const nx = Number(item[0]);
+          const ny = Number(item[1]);
+          if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+          const sizeIdx = Math.min(SIZE_VALUES.length - 1, Math.max(0, Number(item[2]) || 0));
+          const colorIdx = Math.min(COLOR_VALUES.length - 1, Math.max(0, Number(item[3]) || 0));
+          const starObj = {
+            id: nextId++,
+            nx: Math.max(-1.5, Math.min(1.5, nx)),
+            ny: Math.max(-1.5, Math.min(1.5, ny)),
+            size: SIZE_VALUES[sizeIdx],
+            color: COLOR_VALUES[colorIdx]
+          };
+          idxToId.push(starObj.id);
+          stars.push(starObj);
         }
 
-        if (hash.startsWith('#chart=')) {
-          const jsonStr = decodeBase64Url(hash.slice(7));
-          const data = JSON.parse(jsonStr);
-          if (!data || !Array.isArray(data.st)) return false;
+        if (stars.length === 0) return false;
 
-          nextId = 1;
-          stars = [];
-          lines = [];
-          history = [];
-          undoBtn.disabled = true;
-
-          const idxToId = [];
-          for (const item of data.st) {
-            if (!Array.isArray(item) || item.length < 2) continue;
-            const nx = Number(item[0]);
-            const ny = Number(item[1]);
-            if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
-            const sizeIdx = Math.min(SIZE_VALUES.length - 1, Math.max(0, Number(item[2]) || 0));
-            const colorIdx = Math.min(COLOR_VALUES.length - 1, Math.max(0, Number(item[3]) || 0));
-            const starObj = {
-              id: nextId++,
-              nx: Math.max(-1.5, Math.min(1.5, nx)),
-              ny: Math.max(-1.5, Math.min(1.5, ny)),
-              size: SIZE_VALUES[sizeIdx],
-              color: COLOR_VALUES[colorIdx]
-            };
-            idxToId.push(starObj.id);
-            stars.push(starObj);
-          }
-
-          const isChallenge = data.ch === 1;
-          if (!isChallenge && Array.isArray(data.ln)) {
-            for (const pair of data.ln) {
-              if (!Array.isArray(pair) || pair.length < 2) continue;
-              const idA = idxToId[pair[0]];
-              const idB = idxToId[pair[1]];
-              if (idA !== undefined && idB !== undefined) {
-                addLineUnique(idA, idB);
-              }
+        const isChallenge = data.ch === 1;
+        if (!isChallenge && Array.isArray(data.ln)) {
+          for (const pair of data.ln) {
+            if (!Array.isArray(pair) || pair.length < 2) continue;
+            const idA = idxToId[pair[0]];
+            const idB = idxToId[pair[1]];
+            if (idA !== undefined && idB !== undefined) {
+              addLineUnique(idA, idB);
             }
           }
-
-          nameInput.value = typeof data.n === 'string' ? data.n.slice(0, 28) : '';
-          storyInput.value = typeof data.s === 'string' ? data.s : '';
-          currentSeedLabel = typeof data.sd === 'string' ? data.sd : '';
-          setGridVisible(data.g !== 0);
-          setLineStyleValue(data.ls === 1 ? 'dashed' : 'solid');
-          updateCaption();
-          updateTelemetry();
-
-          if (!isChallenge && lines.length > 0) {
-            isolatedGuideMode = 'none';
-            dismissMarginNote();
-            toggleViewMode(true);
-          } else {
-            toggleViewMode(false);
-            setMode('connect');
-            isolatedGuideMode = 'challenge';
-            marginNote.textContent = 'この星群に線を結び、あなただけの星座を編み上げてください';
-            marginNoteDismissed = false;
-            marginNote.classList.remove('hidden');
-          }
-          return true;
         }
+
+        nameInput.value = typeof data.n === 'string' ? data.n.slice(0, 28) : '';
+        storyInput.value = typeof data.s === 'string' ? data.s : '';
+        setGridVisible(data.g !== 0);
+        setLineStyleValue(data.ls === 1 ? 'dashed' : 'solid');
+        updateCaption();
+        updateTelemetry();
+
+        if (!isChallenge && lines.length > 0) {
+          isolatedGuideMode = 'none';
+          dismissMarginNote();
+          toggleViewMode(true);
+        } else {
+          toggleViewMode(false);
+          setMode('connect');
+          isolatedGuideMode = 'challenge';
+          marginNote.textContent = 'この星群に線を結び、あなただけの星座を編み上げてください';
+          marginNoteDismissed = false;
+          marginNote.classList.remove('hidden');
+        }
+        return true;
       } catch (err) {
         console.warn('Invalid URL hash ignored:', err);
       }
@@ -1801,130 +1518,20 @@
     }
 
     function addLineUnique(idA, idB) {
-      if (idA === idB) return;
+      if (idA === idB) return false;
       if (!lineExists(idA, idB, lines)) {
         lines.push({ from: idA, to: idB });
+        return true;
       }
-    }
-
-    function insertLineWithIntersections(idA, idB) {
-      if (idA === idB || lineExists(idA, idB)) return;
-
-      const starMap = new Map(stars.map(s => [s.id, s]));
-      const s1 = starMap.get(idA);
-      const s2 = starMap.get(idB);
-      if (!s1 || !s2) return;
-
-      if (!intersectCheck.checked) {
-        lines.push({ from: idA, to: idB });
-        return;
-      }
-
-      const x1 = s1.nx, y1 = s1.ny;
-      const x2 = s2.nx, y2 = s2.ny;
-      const eps = 1e-4;
-      const scale = getScale();
-      const mergeThresholdNorm = 8 / Math.max(scale, 1);
-      const intersections = [];
-
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (l.from === idA || l.from === idB || l.to === idA || l.to === idB) {
-          continue;
-        }
-        const s3 = starMap.get(l.from);
-        const s4 = starMap.get(l.to);
-        if (!s3 || !s4) continue;
-
-        const x3 = s3.nx, y3 = s3.ny;
-        const x4 = s4.nx, y4 = s4.ny;
-
-        const denom = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4);
-        if (Math.abs(denom) < 1e-9) continue;
-
-        const t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / denom;
-        const u = -((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / denom;
-
-        if (t > eps && t < 1 - eps && u > eps && u < 1 - eps) {
-          const ix = x1 + t * (x2 - x1);
-          const iy = y1 + t * (y2 - y1);
-
-          const nearEndpoint = [s1, s2, s3, s4].some(
-            ep => Math.hypot(ep.nx - ix, ep.ny - iy) < mergeThresholdNorm
-          );
-          if (nearEndpoint) continue;
-
-          intersections.push({
-            lineIndex: i,
-            t,
-            nx: ix,
-            ny: iy
-          });
-        }
-      }
-
-      if (intersections.length === 0) {
-        lines.push({ from: idA, to: idB });
-        return;
-      }
-
-      intersections.sort((a, b) => a.t - b.t);
-
-      const linesToRemove = new Set();
-      const splitAdditions = [];
-      const chainStarIds = [idA];
-
-      for (const hit of intersections) {
-        let starAtPoint = null;
-        for (const existing of stars) {
-          if (Math.hypot(existing.nx - hit.nx, existing.ny - hit.ny) < mergeThresholdNorm) {
-            starAtPoint = existing;
-            break;
-          }
-        }
-        if (!starAtPoint) {
-          starAtPoint = {
-            id: nextId++,
-            nx: hit.nx,
-            ny: hit.ny,
-            size: currentSize,
-            color: currentColor
-          };
-          stars.push(starAtPoint);
-        }
-
-        const origLine = lines[hit.lineIndex];
-        linesToRemove.add(hit.lineIndex);
-        if (origLine.from !== starAtPoint.id) {
-          splitAdditions.push({ from: origLine.from, to: starAtPoint.id });
-        }
-        if (starAtPoint.id !== origLine.to) {
-          splitAdditions.push({ from: starAtPoint.id, to: origLine.to });
-        }
-
-        if (chainStarIds[chainStarIds.length - 1] !== starAtPoint.id) {
-          chainStarIds.push(starAtPoint.id);
-        }
-      }
-
-      if (chainStarIds[chainStarIds.length - 1] !== idB) {
-        chainStarIds.push(idB);
-      }
-
-      lines = lines.filter((_, idx) => !linesToRemove.has(idx));
-      for (const seg of splitAdditions) {
-        addLineUnique(seg.from, seg.to);
-      }
-      for (let i = 0; i < chainStarIds.length - 1; i++) {
-        addLineUnique(chainStarIds[i], chainStarIds[i + 1]);
-      }
+      return false;
     }
 
     function connectStars(s1, s2) {
       if (!s1 || !s2 || s1.id === s2.id) return false;
       if (lineExists(s1.id, s2.id)) return false;
       saveHistory();
-      insertLineWithIntersections(s1.id, s2.id);
+      addLineUnique(s1.id, s2.id);
+
       if (isolatedGuideMode === 'challenge' && lines.length > 0) {
         isolatedGuideMode = 'none';
       } else if (isolatedGuideMode === 'isolated') {
@@ -1938,77 +1545,12 @@
       return true;
     }
 
-    function resolveIntersectionsForMovedStars(movedStarIdSet) {
-      if (!intersectCheck.checked || movedStarIdSet.size === 0) return;
-
-      const affectedLines = [];
-      const staticLines = [];
-      for (const l of lines) {
-        if (movedStarIdSet.has(l.from) || movedStarIdSet.has(l.to)) {
-          affectedLines.push(l);
-        } else {
-          staticLines.push(l);
-        }
-      }
-
-      if (affectedLines.length === 0) return;
-
-      lines = staticLines;
-      for (const l of affectedLines) {
-        insertLineWithIntersections(l.from, l.to);
-      }
-      updateTelemetry();
-    }
-
-    function deleteSelectedStars() {
-      if (selectedStarIds.size === 0) return;
-      saveHistory();
-      stars = stars.filter(s => !selectedStarIds.has(s.id));
-      lines = lines.filter(l => !selectedStarIds.has(l.from) && !selectedStarIds.has(l.to));
-      selectedStarIds.clear();
-      updateTelemetry();
-      syncSelectionUI();
-    }
-
-    function getStarsInBox(box) {
-      const minX = Math.min(box.x1, box.x2);
-      const maxX = Math.max(box.x1, box.x2);
-      const minY = Math.min(box.y1, box.y2);
-      const maxY = Math.max(box.y1, box.y2);
-      const ids = [];
-      for (const s of stars) {
-        const p = toScreen(s.nx, s.ny);
-        if (p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY) {
-          ids.push(s.id);
-        }
-      }
-      return ids;
-    }
-
-    function eraseAlongStroke(fromPos, toPos) {
-      const deletedStarIds = new Set();
-
-      for (const s of stars) {
-        const p = toScreen(s.nx, s.ny);
-        const hitDist = distToSegment(p.x, p.y, fromPos.x, fromPos.y, toPos.x, toPos.y);
-        if (hitDist <= eraserRadius + s.size * 0.6) {
-          deletedStarIds.add(s.id);
-        }
-      }
-
-      let changed = false;
-      if (deletedStarIds.size > 0) {
-        stars = stars.filter(s => !deletedStarIds.has(s.id));
-        lines = lines.filter(l => !deletedStarIds.has(l.from) && !deletedStarIds.has(l.to));
-        deletedStarIds.forEach(id => selectedStarIds.delete(id));
-        if (selectedStar && deletedStarIds.has(selectedStar.id)) {
-          selectedStar = null;
-        }
-        changed = true;
-      }
-
+    // 消線モード：星は絶対に消さず、星座線（lines）のみを消去する
+    function eraseLinesAlongStroke(fromPos, toPos) {
       const starMap = new Map(stars.map(s => [s.id, s]));
       const remainingLines = [];
+      let changed = false;
+
       for (const l of lines) {
         const s1 = starMap.get(l.from);
         const s2 = starMap.get(l.to);
@@ -2026,11 +1568,8 @@
         }
       }
 
-      if (remainingLines.length !== lines.length) {
-        lines = remainingLines;
-      }
-
       if (changed) {
+        lines = remainingLines;
         eraseDidDelete = true;
         updateTelemetry();
       }
@@ -2046,16 +1585,7 @@
         canvas.style.cursor = 'default';
         return;
       }
-      if (mode === 'place') {
-        canvas.style.cursor = 'crosshair';
-      } else if (mode === 'move') {
-        canvas.style.cursor = draggingStar ? 'grabbing' : (hoveredStar ? 'grab' : 'default');
-      } else if (mode === 'select') {
-        if (isDraggingSelection) canvas.style.cursor = 'grabbing';
-        else if (selectionBox) canvas.style.cursor = 'crosshair';
-        else if (hoveredStar) canvas.style.cursor = selectedStarIds.has(hoveredStar.id) ? 'grab' : 'pointer';
-        else canvas.style.cursor = 'crosshair';
-      } else if (mode === 'connect') {
+      if (mode === 'connect') {
         canvas.style.cursor = hoveredStar ? 'pointer' : 'crosshair';
       } else if (mode === 'erase') {
         canvas.style.cursor = 'none';
@@ -2076,7 +1606,6 @@
       isPointerDown = true;
       isPointerInside = true;
       didMove = false;
-      shiftDownAtStart = !!e.shiftKey;
 
       const pos = clientToCanvas(e.clientX, e.clientY);
       downPos = { x: pos.x, y: pos.y };
@@ -2086,41 +1615,7 @@
 
       const touchHitThreshold = lastPointerType === 'touch' ? 28 : 22;
 
-      if (mode === 'place') {
-        isolatedGuideMode = 'none';
-        const norm = toNorm(pos.x, pos.y);
-        placingStar = {
-          nx: norm.nx,
-          ny: norm.ny,
-          size: currentSize,
-          color: currentColor
-        };
-      } else if (mode === 'move') {
-        const hit = findStarAt(pos.x, pos.y, touchHitThreshold);
-        if (hit) {
-          draggingStar = hit;
-          dragSnapshot = cloneState();
-        }
-      } else if (mode === 'select') {
-        const hit = findStarAt(pos.x, pos.y, touchHitThreshold);
-        pressedStarInSelect = hit;
-        if (hit) {
-          if (selectedStarIds.has(hit.id)) {
-            isDraggingSelection = true;
-            dragSnapshot = cloneState();
-            selectionDragOrigins = new Map();
-            for (const s of stars) {
-              if (selectedStarIds.has(s.id)) {
-                selectionDragOrigins.set(s.id, { nx: s.nx, ny: s.ny });
-              }
-            }
-          } else {
-            dragSnapshot = cloneState();
-          }
-        } else {
-          selectionBox = { x1: pos.x, y1: pos.y, x2: pos.x, y2: pos.y };
-        }
-      } else if (mode === 'connect') {
+      if (mode === 'connect') {
         const hit = findStarAt(pos.x, pos.y, touchHitThreshold);
         toggledSameStarInDown = false;
         if (hit) {
@@ -2136,10 +1631,9 @@
           selectedStar = null;
         }
       } else if (mode === 'erase') {
-        isolatedGuideMode = 'none';
         eraseSnapshot = cloneState();
         eraseDidDelete = false;
-        eraseAlongStroke(pos, pos);
+        eraseLinesAlongStroke(pos, pos);
       }
 
       updateCursor(lastPointerType !== 'mouse');
@@ -2172,7 +1666,7 @@
       pointerPos = { x: pos.x, y: pos.y };
       updateTelemetry();
 
-      if (!isTouch && !isPointerDown && (mode === 'move' || mode === 'connect' || mode === 'select')) {
+      if (!isTouch && !isPointerDown && mode === 'connect') {
         hoveredStar = findStarAt(pos.x, pos.y, 22);
       } else if (!isTouch && isPointerDown && mode === 'connect') {
         hoveredStar = findStarAt(pos.x, pos.y, 26);
@@ -2180,44 +1674,8 @@
         hoveredStar = null;
       }
 
-      if (isPointerDown) {
-        if (mode === 'place' && placingStar) {
-          const norm = toNorm(pos.x, pos.y);
-          placingStar.nx = norm.nx;
-          placingStar.ny = norm.ny;
-        } else if (mode === 'move' && draggingStar) {
-          const norm = toNorm(pos.x, pos.y);
-          draggingStar.nx = norm.nx;
-          draggingStar.ny = norm.ny;
-        } else if (mode === 'select') {
-          if (pressedStarInSelect && didMove) {
-            if (!isDraggingSelection) {
-              selectedStarIds = new Set([pressedStarInSelect.id]);
-              isDraggingSelection = true;
-              selectionDragOrigins = new Map([[
-                pressedStarInSelect.id,
-                { nx: pressedStarInSelect.nx, ny: pressedStarInSelect.ny }
-              ]]);
-              syncSelectionUI();
-            }
-            const downNorm = toNorm(downPos.x, downPos.y);
-            const currNorm = toNorm(pos.x, pos.y);
-            const dnx = currNorm.nx - downNorm.nx;
-            const dny = currNorm.ny - downNorm.ny;
-            for (const s of stars) {
-              const orig = selectionDragOrigins.get(s.id);
-              if (orig) {
-                s.nx = orig.nx + dnx;
-                s.ny = orig.ny + dny;
-              }
-            }
-          } else if (selectionBox) {
-            selectionBox.x2 = pos.x;
-            selectionBox.y2 = pos.y;
-          }
-        } else if (mode === 'erase') {
-          eraseAlongStroke(prevPos, pos);
-        }
+      if (isPointerDown && mode === 'erase') {
+        eraseLinesAlongStroke(prevPos, pos);
       }
 
       updateCursor(isTouch);
@@ -2234,44 +1692,7 @@
       activePointerId = null;
 
       if (!isViewMode && !isModalActive() && !isCancel) {
-        if (mode === 'place' && placingStar) {
-          saveHistory();
-          stars.push({
-            id: nextId++,
-            nx: placingStar.nx,
-            ny: placingStar.ny,
-            size: placingStar.size,
-            color: placingStar.color
-          });
-          updateTelemetry();
-        } else if (mode === 'move' && draggingStar) {
-          if (didMove && dragSnapshot) {
-            pushSnapshot(dragSnapshot);
-            resolveIntersectionsForMovedStars(new Set([draggingStar.id]));
-          }
-        } else if (mode === 'select') {
-          if (isDraggingSelection && didMove) {
-            if (dragSnapshot) {
-              pushSnapshot(dragSnapshot);
-              resolveIntersectionsForMovedStars(new Set(selectedStarIds));
-            }
-          } else if (pressedStarInSelect && !didMove) {
-            if (selectedStarIds.has(pressedStarInSelect.id)) {
-              selectedStarIds.delete(pressedStarInSelect.id);
-            } else {
-              selectedStarIds.add(pressedStarInSelect.id);
-            }
-          } else if (selectionBox) {
-            if (didMove) {
-              const hitIds = getStarsInBox(selectionBox);
-              if (!shiftDownAtStart) selectedStarIds.clear();
-              hitIds.forEach(id => selectedStarIds.add(id));
-            } else {
-              selectedStarIds.clear();
-            }
-          }
-          syncSelectionUI();
-        } else if (mode === 'connect') {
+        if (mode === 'connect') {
           if (didMove && selectedStar) {
             const target = findStarAt(pos.x, pos.y, isTouch ? 30 : 26);
             if (target && target.id !== selectedStar.id) {
@@ -2288,13 +1709,6 @@
         }
       }
 
-      placingStar = null;
-      draggingStar = null;
-      dragSnapshot = null;
-      isDraggingSelection = false;
-      selectionDragOrigins = null;
-      selectionBox = null;
-      pressedStarInSelect = null;
       toggledSameStarInDown = false;
       eraseSnapshot = null;
       eraseDidDelete = false;
@@ -2321,7 +1735,6 @@
     });
     canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-    // バイエル符号割り当て用の等級順ソート
     function getSortedStarsForBayer() {
       return [...stars].sort((a, b) => {
         if (b.size !== a.size) return b.size - a.size;
@@ -2434,7 +1847,6 @@
       c.restore();
     }
 
-    // アニメーションタイムラインの進捗計算
     function getPlaybackMetrics(nowMs) {
       const elapsed = Math.max(0, nowMs - playback.startTime);
       const tQuiet = 360;
@@ -2456,8 +1868,7 @@
       };
     }
 
-    // 共通レンダラー（通常・書き出し・再生録画のすべてに対応）
-    function renderToContext(c, w, h, scale, time, isExport = false, exportOptions = null) {
+    function renderToContext(c, w, h, scale, time, isExport = false) {
       c.clearRect(0, 0, w, h);
 
       const bg = c.createRadialGradient(
@@ -2483,7 +1894,6 @@
       }
       c.globalAlpha = 1;
 
-      // 再生中進捗
       const isPlaying = !isExport && playback.active;
       const pb = isPlaying ? getPlaybackMetrics(performance.now()) : null;
 
@@ -2548,10 +1958,6 @@
       }
       c.restore();
 
-      const previewBoxSet = (!isExport && !isViewMode && mode === 'select' && selectionBox && didMove)
-        ? new Set(getStarsInBox(selectionBox))
-        : null;
-
       // 孤立星パルス誘導用の接続セット
       let connectedIds = null;
       let challengePrimaryId = null;
@@ -2576,7 +1982,7 @@
         });
       }
 
-      // 確定済みの恒星
+      // 恒星描画
       for (let i = 0; i < stars.length; i++) {
         const s = stars[i];
         const p = toScreen(s.nx, s.ny, w, h, scale);
@@ -2589,17 +1995,12 @@
           if (raw <= 0) continue;
           const eased = easeOutCubic(raw);
           starAlpha = eased;
-          // 灯る瞬間に柔らかな光の膨張→収束
           pulseScale = raw < 1 ? (0.4 + Math.sin(eased * Math.PI) * 0.65 + eased * 0.6) : 1;
         }
 
         let highlight = null;
         if (!isExport && !isViewMode) {
           if (selectedStar && selectedStar.id === s.id) {
-            highlight = '#d4b483';
-          } else if (draggingStar && draggingStar.id === s.id) {
-            highlight = '#d4b483';
-          } else if (mode === 'select' && (selectedStarIds.has(s.id) || (previewBoxSet && previewBoxSet.has(s.id)))) {
             highlight = '#d4b483';
           } else if (hoveredStar && hoveredStar.id === s.id) {
             highlight = 'rgba(255, 255, 255, 0.45)';
@@ -2608,7 +2009,6 @@
 
         drawSingleStar(c, p, s.size * sizeMul, s.color, highlight, starAlpha, pulseScale);
 
-        // 控えめな孤立星パルス誘導（結ばれると消える）
         if (connectedIds) {
           const shouldPulse = isolatedGuideMode === 'isolated'
             ? !connectedIds.has(s.id)
@@ -2625,7 +2025,6 @@
           }
         }
 
-        // バイエル符号印字（書き出し時）
         if (isExport && bayerById && bayerById.has(s.id)) {
           const sym = bayerById.get(s.id);
           const starR = s.size * sizeMul;
@@ -2639,41 +2038,7 @@
         }
       }
 
-      // 範囲選択ボックス
-      if (!isExport && !isViewMode && mode === 'select' && isPointerDown && selectionBox && didMove) {
-        const x = Math.min(selectionBox.x1, selectionBox.x2);
-        const y = Math.min(selectionBox.y1, selectionBox.y2);
-        const bw = Math.abs(selectionBox.x2 - selectionBox.x1);
-        const bh = Math.abs(selectionBox.y2 - selectionBox.y1);
-        c.save();
-        c.fillStyle = 'rgba(212, 180, 131, 0.08)';
-        c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
-        c.lineWidth = 1;
-        c.setLineDash([4, 4]);
-        c.fillRect(x, y, bw, bh);
-        c.strokeRect(x, y, bw, bh);
-        c.restore();
-      }
-
-      // 配置モード：長押し位置合わせ
-      if (!isExport && !isViewMode && mode === 'place' && isPointerDown && placingStar) {
-        const p = toScreen(placingStar.nx, placingStar.ny, w, h, scale);
-        c.save();
-        const armInner = placingStar.size + 10;
-        const armOuter = placingStar.size + 36;
-        c.strokeStyle = 'rgba(212, 180, 131, 0.55)';
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(p.x - armOuter, p.y); c.lineTo(p.x - armInner, p.y);
-        c.moveTo(p.x + armInner, p.y); c.lineTo(p.x + armOuter, p.y);
-        c.moveTo(p.x, p.y - armOuter); c.lineTo(p.x, p.y - armInner);
-        c.moveTo(p.x, p.y + armInner); c.lineTo(p.x, p.y + armOuter);
-        c.stroke();
-        c.restore();
-        drawSingleStar(c, p, placingStar.size, placingStar.color, 'rgba(212, 180, 131, 0.85)');
-      }
-
-      // 削除モード：消しゴム範囲表示
+      // 消線モード：消しゴム範囲表示
       const showEraserRing = !isExport && !isViewMode && mode === 'erase' &&
         (isPointerDown || (lastPointerType === 'mouse' && isPointerInside));
       if (showEraserRing) {
@@ -2724,7 +2089,7 @@
         }
       }
 
-      // 書き出し時のヘッダーメタ・タイトル銘板・Colophon
+      // 書き出し時のヘッダーメタ・タイトル銘板・Colophon（シード・入力語は一切出力しない）
       if (isExport) {
         const m = w < 1150 ? 40 : 36;
         const title = nameInput.value.trim();
@@ -2735,7 +2100,6 @@
           : { ra: '00h 00m', dec: '+00° 00\'' };
 
         c.save();
-        // 左上メタ
         c.font = '400 12px "IBM Plex Mono", monospace';
         c.fillStyle = 'rgba(212, 180, 131, 0.78)';
         c.textAlign = 'left';
@@ -2745,14 +2109,6 @@
         c.fillStyle = 'rgba(138, 147, 166, 0.72)';
         c.fillText(`α  ${primaryCoord.ra}   ${primaryCoord.dec}`, m + 20, m + 49);
 
-        // 右上シード表記
-        if (currentSeedLabel) {
-          c.textAlign = 'right';
-          c.fillStyle = 'rgba(212, 180, 131, 0.65)';
-          c.fillText(`CIPHER: ${currentSeedLabel}`, w - m - 20, m + 30);
-        }
-
-        // 中央下 銘板
         const maxTextWidth = Math.min(740, w - m * 2 - 72);
         let storyLines = [];
         if (story) {
@@ -2781,7 +2137,6 @@
           });
         }
 
-        // 古星図の版元表記（Colophon）を枠外縁の下隅に配置
         c.font = '400 10px "IBM Plex Mono", "Noto Sans JP", monospace';
         c.fillStyle = 'rgba(212, 180, 131, 0.54)';
         c.textAlign = 'right';
@@ -2795,7 +2150,6 @@
     function loop() {
       frame++;
 
-      // 再生中のDOM銘板フェード同期・終了判定
       if (playback.active) {
         const pb = getPlaybackMetrics(performance.now());
         if (!recorderState.recording) {
@@ -2934,7 +2288,6 @@
 
     // --- UI制御 ---
     function syncOptionBarEmphasis() {
-      starOptionsBar.classList.toggle('muted', mode === 'erase' || mode === 'move' || mode === 'select');
       eraserOptionsBar.classList.toggle('muted', mode !== 'erase');
     }
 
@@ -2942,14 +2295,10 @@
       if (isViewMode) return;
       mode = nextMode;
       clearTransientStates();
-      if (nextMode !== 'select') {
-        selectedStarIds.clear();
-      }
       document.querySelectorAll('[data-mode]').forEach(b => {
         b.classList.toggle('active', b.dataset.mode === nextMode);
       });
       syncOptionBarEmphasis();
-      syncSelectionUI();
       updateCursor(lastPointerType !== 'mouse');
     }
 
@@ -2957,36 +2306,6 @@
       btn.addEventListener('click', () => {
         dismissMarginNote();
         setMode(btn.dataset.mode);
-      });
-    });
-
-    selectAllBtn.addEventListener('click', () => {
-      selectedStarIds = new Set(stars.map(s => s.id));
-      syncSelectionUI();
-    });
-
-    deleteSelectedBtn.addEventListener('click', deleteSelectedStars);
-
-    deselectAllBtn.addEventListener('click', () => {
-      selectedStarIds.clear();
-      syncSelectionUI();
-    });
-
-    document.querySelectorAll('#magGroup .mag-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        dismissMarginNote();
-        document.querySelectorAll('#magGroup .mag-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        currentSize = parseFloat(btn.dataset.size);
-      });
-    });
-
-    document.querySelectorAll('#spectralGroup .spectral-dot').forEach(dot => {
-      dot.addEventListener('click', () => {
-        dismissMarginNote();
-        document.querySelectorAll('#spectralGroup .spectral-dot').forEach(d => d.classList.remove('active'));
-        dot.classList.add('active');
-        currentColor = dot.dataset.color;
       });
     });
 
@@ -3004,11 +2323,9 @@
       if (isViewMode) return;
       dismissMarginNote();
       isCipherOpen = true;
+      cipherInput.value = '';
       cipherBackdrop.classList.add('open');
       cipherPopover.classList.add('open');
-      if (currentSeedLabel && !currentSeedLabel.startsWith('SEED-')) {
-        cipherInput.value = currentSeedLabel;
-      }
       setTimeout(() => cipherInput.focus(), 40);
     }
 
@@ -3016,6 +2333,7 @@
       isCipherOpen = false;
       cipherBackdrop.classList.remove('open');
       cipherPopover.classList.remove('open');
+      cipherInput.value = '';
       cipherInput.blur();
     }
 
@@ -3029,7 +2347,7 @@
         cipherInput.focus();
         return;
       }
-      generateStarsFromSeed(val, false);
+      generateStarsFromSeed(val);
       closeCipherPopover();
     });
 
@@ -3044,25 +2362,21 @@
     });
 
     document.getElementById('randomScatterBtn').addEventListener('click', () => {
-      const seedId = `SEED-${Math.floor(1000 + Math.random() * 9000)}`;
-      generateStarsFromSeed(seedId, true);
+      const randomSeed = `RND-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
+      generateStarsFromSeed(randomSeed);
       closeCipherPopover();
     });
 
     undoBtn.addEventListener('click', undo);
 
-    document.getElementById('clearBtn').addEventListener('click', () => {
-      if (isViewMode || (stars.length === 0 && lines.length === 0)) return;
+    // 「線消去」：星は残したまま、引いた線だけをすべて消す
+    clearBtn.addEventListener('click', () => {
+      if (isViewMode || lines.length === 0) return;
       dismissMarginNote();
       saveHistory();
-      stars = [];
       lines = [];
-      currentSeedLabel = '';
-      isolatedGuideMode = 'none';
       clearTransientStates();
-      selectedStarIds.clear();
       updateTelemetry();
-      syncSelectionUI();
     });
 
     function setGridVisible(visible) {
@@ -3174,7 +2488,6 @@
         stopPlayback(false);
       }
       updateCaption();
-      syncSelectionUI();
       updateCursor(lastPointerType !== 'mouse');
     }
 
@@ -3294,7 +2607,6 @@
       document.body.removeChild(link);
     });
 
-    // Web Share API（ファイル対応時は画像ごと共有、非対応時はテキスト＋URLへフォールバック）
     const nativeShareBtn = document.getElementById('nativeShareBtn');
     const nativeShareLabel = document.getElementById('nativeShareLabel');
     nativeShareBtn.addEventListener('click', async () => {
@@ -3319,7 +2631,6 @@
         }
       }
 
-      // Web Share非対応時はURLコピーにフォールバック
       copyTextWithFeedback(shareUrl, nativeShareLabel, 'SNSへ共有 / 送る', 'URLを複写しました');
     });
 
@@ -3399,26 +2710,10 @@
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         undo();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && mode === 'select') {
-        e.preventDefault();
-        selectedStarIds = new Set(stars.map(s => s.id));
-        syncSelectionUI();
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && mode === 'select' && selectedStarIds.size > 0) {
-        e.preventDefault();
-        deleteSelectedStars();
-      } else if (e.key === '1') { dismissMarginNote(); setMode('place'); }
-      else if (e.key === '2') { dismissMarginNote(); setMode('move'); }
-      else if (e.key === '3') { dismissMarginNote(); setMode('select'); }
-      else if (e.key === '4') { dismissMarginNote(); setMode('connect'); }
-      else if (e.key === '5') { dismissMarginNote(); setMode('erase'); }
+      } else if (e.key === '1') { dismissMarginNote(); setMode('connect'); }
+      else if (e.key === '2') { dismissMarginNote(); setMode('erase'); }
       else if (e.key.toLowerCase() === 'h') toggleViewMode(true);
-      else if (e.key === 'Escape') {
-        clearTransientStates();
-        if (mode === 'select') {
-          selectedStarIds.clear();
-          syncSelectionUI();
-        }
-      }
+      else if (e.key === 'Escape') clearTransientStates();
     });
 
     // 初期星図（「あと1本で完成する未完の星座」）
@@ -3432,7 +2727,7 @@
         { nx:  0.03, ny: -0.02, size: 5.2, color: '#f2f6ff' },
         { nx:  0.00, ny:  0.14, size: 3.6, color: '#ffe7ba' },
         { nx:  0.14, ny: -0.13, size: 3.6, color: '#f2f6ff' },
-        { nx:  0.25, ny: -0.19, size: 5.2, color: '#ffe7ba' } // 孤立星（最後の1星）
+        { nx:  0.25, ny: -0.19, size: 5.2, color: '#ffe7ba' }
       ];
       initialStars.forEach(s => stars.push({ id: nextId++, ...s }));
       lines = [
@@ -3441,7 +2736,6 @@
         { from: 3, to: 4 },
         { from: 3, to: 5 }
       ];
-      currentSeedLabel = '';
       isolatedGuideMode = 'isolated';
       nameInput.value = '白鳥の片翼';
       storyInput.value = '真夜中、観測窓の隅で最後の一星が結ばれるのを待っている。';
@@ -3452,7 +2746,6 @@
 
     if (window.ResizeObserver) {
       new ResizeObserver(syncDockMetric).observe(dock);
-      new ResizeObserver(syncDockMetric).observe(selectionBar);
     }
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(syncDockMetric);
@@ -3473,7 +2766,6 @@
       initInitialChart();
     }
     syncOptionBarEmphasis();
-    syncSelectionUI();
     loop();
   </script>
 </body>
