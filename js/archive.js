@@ -91,7 +91,7 @@ export function loadArchiveRecord(record) {
 }
 
 export function renderArchiveList(archiveContainer, callbacks = {}) {
-  const { onEdit, onView, onExport, onClose, onBadgeUpdate } = callbacks;
+  const { onEdit, onView, onExport, onBadgeUpdate } = callbacks;
   const list = readArchiveList().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   archiveContainer.innerHTML = '';
 
@@ -100,13 +100,9 @@ export function renderArchiveList(archiveContainer, callbacks = {}) {
     empty.className = 'archive-empty';
     empty.innerHTML = `
       <p>書庫に収められた星図はまだありません</p>
-      <button class="btn-secondary" id="emptyReturnBtn" type="button" style="flex:none;padding:0 18px;">製図室へ戻る</button>
+      <p class="archive-empty-hint">左上のメニューから編集画面へ進み、星図を保存できます</p>
     `;
     archiveContainer.appendChild(empty);
-    const returnBtn = empty.querySelector('#emptyReturnBtn');
-    if (returnBtn && onClose) {
-      returnBtn.addEventListener('click', onClose);
-    }
     return;
   }
 
