@@ -49,7 +49,7 @@
   </nav>
 
   <!-- 銅版画の欄外注釈風マイクロコピー -->
-  <div class="margin-note" id="marginNote">「星喚」で天球に星を招き、結線で星座を編み、銘板から名を授けてください</div>
+  <div class="margin-note" id="marginNote">中央の「星喚」で天球に星を招き、結線で星座を編み、記録から名を授けてください</div>
 
   <!-- 左下テレメトリ -->
   <div class="telemetry" id="telemetry">
@@ -57,114 +57,80 @@
     STARS <span id="starCount">0</span> &nbsp;·&nbsp; SEGMENTS <span id="lineCount">0</span>
   </div>
 
-  <!-- 右上：記録・表示設定パネル -->
-  <aside class="chrome inspector" id="inspector">
-    <button class="inspector-toggle" id="inspectorToggle" type="button">
-      <span class="inspector-toggle-left">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M3 2.5h10v11H3z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>
-        <span>星図の記録</span>
-      </span>
-      <svg class="icon" id="chevronIcon" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg>
-    </button>
-
-    <div class="inspector-body">
-      <div class="field">
-        <label class="field-label" for="constellationName">Designation / 星座名</label>
-        <input type="text" id="constellationName" placeholder="名称を入力" maxlength="28">
-      </div>
-      <div class="field">
-        <label class="field-label" for="constellationStory">Notes / 観測記録・由来</label>
-        <textarea id="constellationStory" placeholder="星図に添える覚え書き"></textarea>
-      </div>
-      <div class="setting-row">
-        <span>座標グリッド</span>
-        <div class="seg-control" id="gridToggle">
-          <button class="seg-btn active" data-val="on" type="button">表示</button>
-          <button class="seg-btn" data-val="off" type="button">非表示</button>
-        </div>
-      </div>
-      <div class="setting-row">
-        <span>星座線の線種</span>
-        <div class="seg-control" id="lineStyleToggle">
-          <button class="seg-btn active" data-val="solid" type="button">実線</button>
-          <button class="seg-btn" data-val="dashed" type="button">破線</button>
-        </div>
-      </div>
-    </div>
-  </aside>
-
   <!-- 銘板キャプション -->
   <div class="plate-caption" id="plateCaption" role="button" tabindex="0" title="タップして星座名や覚え書きを編集">
     <h2 id="captionTitle"></h2>
     <p id="captionStory"></p>
   </div>
 
-  <!-- 下部ツールバー -->
+  <!-- 下部ツールバー（中央の丸い「星喚」ボタンから左右に広がる構成） -->
   <nav class="chrome dock" id="dock" aria-label="製図ツール">
-    <div class="dock-group">
-      <button class="tool-btn cipher-trigger show-label" id="scatterBtn" type="button" title="言葉から星を呼ぶ／無作為に星を散らす">
-        <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
-        <span class="label-text">星喚</span>
-      </button>
-    </div>
-
-    <div class="dock-sep"></div>
-
-    <!-- 作図モード（結線・削除） -->
-    <div class="dock-group">
-      <button class="tool-btn active show-label" data-mode="connect" type="button" title="星同士をタップまたはドラッグで繋ぐ (1)">
-        <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><path d="M4.8 10.8L11.2 5.2"/></svg>
-        <span class="label-text">結線</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="erase" type="button" title="タップで星を1つ削除／長押しドラッグで連続削除 (2)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-        <span class="label-text">削除</span>
-      </button>
-    </div>
-
-    <!-- 長押し消しゴムサイズ（3段階） -->
-    <div class="dock-group option-bar muted" id="eraserOptionsBar" title="長押し消しゴムのサイズ（小・中・大）">
-      <div class="eraser-group" id="eraserGroup">
-        <button class="eraser-btn" data-radius="10" type="button" title="消しゴム：小">
-          <span class="eraser-circle" style="width:6px;height:6px;"></span>
+    <div class="dock-side dock-left">
+      <div class="dock-group">
+        <button class="tool-btn active show-label" data-mode="connect" type="button" title="星同士をタップまたはドラッグで繋ぐ (1)">
+          <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><path d="M4.8 10.8L11.2 5.2"/></svg>
+          <span class="label-text">結線</span>
         </button>
-        <button class="eraser-btn active" data-radius="22" type="button" title="消しゴム：中">
-          <span class="eraser-circle" style="width:11px;height:11px;"></span>
+        <button class="tool-btn show-label" data-mode="erase" type="button" title="タップで線を1本削除／長押しドラッグで線を連続削除 (2)">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          <span class="label-text">削除</span>
         </button>
-        <button class="eraser-btn" data-radius="38" type="button" title="消しゴム：大">
-          <span class="eraser-circle" style="width:16px;height:16px;"></span>
-        </button>
+      </div>
+
+      <div class="dock-group option-bar muted" id="eraserOptionsBar" title="長押し消しゴムのサイズ（小・中・大）">
+        <div class="eraser-group" id="eraserGroup">
+          <button class="eraser-btn" data-radius="10" type="button" title="消しゴム：小">
+            <span class="eraser-circle" style="width:6px;height:6px;"></span>
+          </button>
+          <button class="eraser-btn active" data-radius="22" type="button" title="消しゴム：中">
+            <span class="eraser-circle" style="width:11px;height:11px;"></span>
+          </button>
+          <button class="eraser-btn" data-radius="38" type="button" title="消しゴム：大">
+            <span class="eraser-circle" style="width:16px;height:16px;"></span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div class="dock-sep"></div>
-
-    <div class="dock-group">
-      <button class="tool-btn" id="undoBtn" type="button" title="1つ戻す (Ctrl/Cmd+Z)" disabled>
-        <svg class="icon" viewBox="0 0 16 16"><path d="M5 6.5H2.5V4"/><path d="M2.8 6.5A5.2 5.2 0 1 1 4 12.2"/></svg>
-        <span class="label-text">戻す</span>
-      </button>
-      <button class="tool-btn" id="clearBtn" type="button" title="引いた星座線をすべて消去（星は残ります）">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>
-        <span class="label-text">線消去</span>
+    <div class="dock-center">
+      <button class="cipher-orb-btn" id="scatterBtn" type="button" title="言葉から星を呼ぶ／無作為に星を散らす">
+        <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
+        <span>星喚</span>
       </button>
     </div>
 
-    <div class="dock-sep"></div>
+    <div class="dock-side dock-right">
+      <div class="dock-group">
+        <button class="tool-btn" id="undoBtn" type="button" title="1つ戻す (Ctrl/Cmd+Z)" disabled>
+          <svg class="icon" viewBox="0 0 16 16"><path d="M5 6.5H2.5V4"/><path d="M2.8 6.5A5.2 5.2 0 1 1 4 12.2"/></svg>
+          <span class="label-text">戻す</span>
+        </button>
+        <button class="tool-btn" id="clearBtn" type="button" title="引いた星座線をすべて消去（星は残ります）">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg>
+          <span class="label-text">線消去</span>
+        </button>
+      </div>
 
-    <div class="dock-group">
-      <button class="tool-btn show-label" id="saveArchiveBtn" type="button" title="観測書庫にこの星図を保存する">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M4.5 2.5h7v11l-3.5-2.5-3.5 2.5z"/></svg>
-        <span class="label-text" id="saveBtnLabel">保存</span>
-      </button>
-      <button class="tool-btn" id="viewBtn" type="button" title="鑑賞モード (H)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M2 5.5V3h2.5M14 5.5V3h-2.5M2 10.5V13h2.5M14 10.5V13h-2.5"/></svg>
-        <span class="label-text">鑑賞</span>
-      </button>
-      <button class="tool-btn export-btn show-label" id="exportBtn" type="button" title="星図版プレビュー・共有・書き出し">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 12.5h10"/></svg>
-        <span class="label-text">書き出し</span>
-      </button>
+      <div class="dock-sep"></div>
+
+      <div class="dock-group">
+        <button class="tool-btn show-label" id="recordBtn" type="button" title="星図の記録（星座名・覚え書き・表示設定）">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M3 2.5h10v11H3z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>
+          <span class="label-text">記録</span>
+        </button>
+        <button class="tool-btn show-label" id="saveArchiveBtn" type="button" title="観測書庫にこの星図を保存する">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M4.5 2.5h7v11l-3.5-2.5-3.5 2.5z"/></svg>
+          <span class="label-text" id="saveBtnLabel">保存</span>
+        </button>
+        <button class="tool-btn" id="viewBtn" type="button" title="鑑賞モード (H)">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M2 5.5V3h2.5M14 5.5V3h-2.5M2 10.5V13h2.5M14 10.5V13h-2.5"/></svg>
+          <span class="label-text">鑑賞</span>
+        </button>
+        <button class="tool-btn export-btn show-label" id="exportBtn" type="button" title="星図版プレビュー・共有・書き出し">
+          <svg class="icon" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 12.5h10"/></svg>
+          <span class="label-text">書き出し</span>
+        </button>
+      </div>
     </div>
   </nav>
 
@@ -206,6 +172,39 @@
       <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると夜空に星座が巡ります</p>
     </div>
   </section>
+
+  <!-- 製図の記録・表示設定ポップオーバー（ツールバーの「記録」または銘板タップで展開） -->
+  <div class="popover-backdrop" id="recordBackdrop"></div>
+  <aside class="chrome record-popover" id="recordPopover" role="dialog" aria-label="星図の記録">
+    <div class="popover-head">
+      <span class="popover-title">CHART RECORD / 星図の記録</span>
+      <button class="close-icon-btn" id="closeRecordBtn" type="button" aria-label="閉じる">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      </button>
+    </div>
+    <div class="field">
+      <label class="field-label" for="constellationName">Designation / 星座名</label>
+      <input type="text" id="constellationName" placeholder="名称を入力" maxlength="28">
+    </div>
+    <div class="field">
+      <label class="field-label" for="constellationStory">Notes / 観測記録・由来</label>
+      <textarea id="constellationStory" placeholder="星図に添える覚え書き"></textarea>
+    </div>
+    <div class="setting-row">
+      <span>座標グリッド</span>
+      <div class="seg-control" id="gridToggle">
+        <button class="seg-btn active" data-val="on" type="button">表示</button>
+        <button class="seg-btn" data-val="off" type="button">非表示</button>
+      </div>
+    </div>
+    <div class="setting-row">
+      <span>星座線の線種</span>
+      <div class="seg-control" id="lineStyleToggle">
+        <button class="seg-btn active" data-val="solid" type="button">実線</button>
+        <button class="seg-btn" data-val="dashed" type="button">破線</button>
+      </div>
+    </div>
+  </aside>
 
   <!-- 言霊星喚ポップオーバー -->
   <div class="popover-backdrop" id="cipherBackdrop"></div>
