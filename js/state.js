@@ -11,14 +11,14 @@ export const EXPORT_PRESETS = {
 export const LONG_PRESS_MS = 420;
 export const DRAG_THRESHOLD_PX = 10;
 export const ERASER_MOVE_THRESHOLD_PX = 4;
-export const ERASER_RADIUS_PX = 22;
 
 export const state = {
   width: window.innerWidth,
   height: window.innerHeight,
   dpr: 1,
 
-  eraserRadius: ERASER_RADIUS_PX,
+  mode: 'connect', // 'connect' | 'erase'
+  eraserRadius: 22,
   showGrid: true,
   lineStyle: 'solid',
   exportRatio: '4:3',
@@ -36,9 +36,6 @@ export const state = {
   marginNoteDismissed: false,
   isolatedGuideMode: 'none', // 'none' | 'isolated' | 'challenge'
 
-  // ポインター操作ステートマシン: 'idle' | 'pending' | 'connecting' | 'eraser' | 'empty-drag'
-  pointerPhase: 'idle',
-  longPressTimer: null,
   activePointerId: null,
   lastPointerType: 'mouse',
   isPointerDown: false,
@@ -46,11 +43,18 @@ export const state = {
   downPos: { x: 0, y: 0 },
   prevPos: { x: 0, y: 0 },
   pointerPos: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
-  eraserStartPos: { x: 0, y: 0 },
+  didMove: false,
 
-  hitStarAtDown: null,
+  // 結線モード用
   selectedStar: null,
+  toggledSameStarInDown: false,
   hoveredStar: null,
+
+  // 削除モード（タップ1本削除 / 長押し＋ドラッグ一時的消しゴム）用
+  erasePhase: 'idle', // 'idle' | 'pending' | 'eraser' | 'cancelled'
+  longPressTimer: null,
+  hitStarAtDown: null,
+  eraserStartPos: { x: 0, y: 0 },
   eraseSnapshot: null,
   eraseDidMove: false,
   eraseDidDelete: false,
@@ -186,12 +190,14 @@ export function clearLongPressTimer() {
 
 export function clearTransientStates() {
   clearLongPressTimer();
-  state.pointerPhase = 'idle';
   state.activePointerId = null;
   state.isPointerDown = false;
-  state.hitStarAtDown = null;
+  state.didMove = false;
   state.selectedStar = null;
+  state.toggledSameStarInDown = false;
   state.hoveredStar = null;
+  state.erasePhase = 'idle';
+  state.hitStarAtDown = null;
   state.eraseSnapshot = null;
   state.eraseDidMove = false;
   state.eraseDidDelete = false;
