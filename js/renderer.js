@@ -217,8 +217,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
   }
 
-  // ドラッグ結線中のガイドライン
-  if (!isExport && !state.isViewMode && !isModalActive() && state.pointerPhase === 'connecting' && state.selectedStar) {
+  if (!isExport && !state.isViewMode && !isModalActive() && state.mode === 'connect' && state.selectedStar && state.isPointerDown) {
     const p1 = toScreen(state.selectedStar.nx, state.selectedStar.ny, w, h, scale);
     c.setLineDash([3, 4]);
     c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
@@ -232,7 +231,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
   // 孤立星パルス誘導用の接続セット
   let connectedIds = null;
   let challengePrimaryId = null;
-  if (!isExport && !state.isViewMode && !isModalActive() && state.isolatedGuideMode !== 'none') {
+  if (!isExport && !state.isViewMode && !isModalActive() && state.isolatedGuideMode !== 'none' && state.mode === 'connect') {
     connectedIds = new Set();
     state.lines.forEach(l => {
       connectedIds.add(l.from);
@@ -274,10 +273,10 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
 
     let highlight = null;
     if (!isExport && !state.isViewMode && !isModalActive()) {
-      if (state.selectedStar && state.selectedStar.id === s.id) {
+      if (state.mode === 'connect' && state.selectedStar && state.selectedStar.id === s.id) {
         highlight = '#d4b483';
       } else if (state.hoveredStar && state.hoveredStar.id === s.id) {
-        highlight = state.pointerPhase === 'connecting' ? '#d4b483' : 'rgba(255, 255, 255, 0.45)';
+        highlight = state.mode === 'erase' ? 'rgba(217, 124, 124, 0.72)' : 'rgba(255, 255, 255, 0.45)';
       }
     }
 
@@ -287,7 +286,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
       const shouldPulse = state.isolatedGuideMode === 'isolated'
         ? !connectedIds.has(s.id)
         : (s.id === challengePrimaryId);
-      if (shouldPulse && (!state.selectedStar || state.selectedStar.id !== s.id) && state.pointerPhase !== 'eraser') {
+      if (shouldPulse && (!state.selectedStar || state.selectedStar.id !== s.id)) {
         const wave = (Math.sin(time * 0.055) + 1) * 0.5;
         c.save();
         c.strokeStyle = `rgba(212, 180, 131, ${0.18 + wave * 0.44})`;
@@ -312,8 +311,15 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
   }
 
-  // 長押しによる一時的消しゴム範囲表示（長押し中のみ表示し、離したら即消える）
-  if (!isExport && !state.isViewMode && !isModalActive() && state.isPointerDown && state.pointerPhase === 'eraser') {
+  // 削除モード：長押しによる一時的消しゴム範囲表示（長押し成立中のみ表示し、離したら即消える）
+  if (
+    !isExport &&
+    !state.isViewMode &&
+    !isModalActive() &&
+    state.mode === 'erase' &&
+    state.isPointerDown &&
+    state.erasePhase === 'eraser'
+  ) {
     c.save();
     c.strokeStyle = state.eraseDidMove ? 'rgba(217, 124, 124, 0.85)' : 'rgba(217, 124, 124, 0.55)';
     c.fillStyle = state.eraseDidMove ? 'rgba(217, 124, 124, 0.09)' : 'rgba(217, 124, 124, 0.04)';
