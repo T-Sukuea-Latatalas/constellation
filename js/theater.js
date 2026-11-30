@@ -14,36 +14,160 @@ let tDpr = 1;
 let rafId = null;
 let lastTimeMs = 0;
 let elapsedTime = 0;
-let totalLoopWidth = 0;
+
+let pivotX = tWidth / 2;
+let pivotY = tHeight / 2;
 let theaterItems = [];
-let bgLayers = [];
+let bgStars = [];
 let shootingStars = [];
 
-const FLOW_SPEED_PX = 24; // 1秒あたりの横移動速度(px)
+// 共通の天球回転角速度（rad/sec：約150秒で1周、反時計回りの優雅な日周運動）
+const ANGULAR_SPEED = -0.042;
 
 function initTheaterBackdropStars() {
-  bgLayers = [];
+  bgStars = [];
   const tints = ['#ffffff', '#dce8ff', '#fff0db', '#cfd9eb'];
-  // 遠景と中景の2層パララックス
   const specs = [
-    { count: 180, speedRatio: 0.14, minR: 0.25, maxR: 0.85, maxAlpha: 0.36 },
-    { count: 90,  speedRatio: 0.30, minR: 0.60, maxR: 1.35, maxAlpha: 0.62 }
+    { count: 190, speedMul: 0.55, minR: 0.25, maxR: 0.85, maxAlpha: 0.36 },
+    { count: 100, speedMul: 0.82, minR: 0.60, maxR: 1.35, maxAlpha: 0.64 }
   ];
 
   for (const spec of specs) {
     for (let i = 0; i < spec.count; i++) {
-      bgLayers.push({
-        xRatio: Math.random(),
-        yRatio: Math.random(),
+      bgStars.push({
+        distRatio: Math.sqrt(Math.random()),
+        baseAngle: Math.random() * Math.PI * 2,
         r: spec.minR + Math.random() * (spec.maxR - spec.minR),
         alpha: 0.08 + Math.random() * (spec.maxAlpha - 0.08),
         phase: Math.random() * Math.PI * 2,
         twinkleSpeed: 0.7 + Math.random() * 1.4,
-        speedRatio: spec.speedRatio,
+        speedMul: spec.speedMul,
         tint: tints[Math.floor(Math.random() * tints.length)]
       });
     }
   }
+}
+
+function tryLayoutAtScale(prepared, cx, cy, availR, shrink) {
+  const gap = Math.max(10, availR * 0.045 * shrink);
+  const placed = [];
+
+  for (let i = 0; i < prepared.length; i++) {
+    const src = prepared[i];
+    const scale = src.baseScale * shrink;
+    const boundR = Math.max(24, src.normRadius * scale + 22 * shrink);
+    const maxOrbitR = Math.max(0, availR - boundR);
+    const minOrbitR = prepared.length === 1
+      ? Math.min(maxOrbitR, availR * 0.32)
+      : (prepared.length <= 3 ? Math.min(maxOrbitR, availR * 0.14) : 0);
+
+    let chosenX = cx;
+    let chosenY = cy;
+    let found = false;
+
+    for (let attempt = 0; attempt < 140; attempt++) {
+      const r = minOrbitR + Math.sqrt(Math.random()) * Math.max(0, maxOrbitR - minOrbitR);
+      const ang = Math.random() * Math.PI * 2;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r;
+
+      let overlaps = false;
+      for (const other of placed) {
+        const minDist = boundR + other.boundR + gap;
+        if (Math.hypot(px - other.x, py - other.y) < minDist) {
+          overlaps = true;
+          break;
+        }
+      }
+
+      if (!overlaps) {
+        chosenX = px;
+        chosenY = py;
+        found = true;
+        break;
+      }
+    }
+
+    if (!found) {
+      return null;
+    }
+
+    placed.push({
+      ...src,
+      scale,
+      boundR,
+      x: chosenX,
+      y: chosenY,
+      orbitR: Math.hypot(chosenX - cx, chosenY - cy),
+      baseAngle: Math.atan2(chosenY - cy, chosenX - cx)
+    });
+  }
+
+  return placed;
+}
+
+function layoutWithRelaxation(prepared, cx, cy, availR, shrink) {
+  const gap = Math.max(6, availR * 0.025 * shrink);
+  const nodes = prepared.map((src, idx) => {
+    const scale = src.baseScale * shrink;
+    const boundR = Math.max(22, src.normRadius * scale + 18 * shrink);
+    const maxOrbitR = Math.max(0, availR - boundR);
+    const r = Math.sqrt((idx + 0.5) / prepared.length) * maxOrbitR;
+    const ang = idx * 2.3999632 + Math.random() * 0.6;
+    return {
+      ...src,
+      scale,
+      boundR,
+      maxOrbitR,
+      x: cx + Math.cos(ang) * r,
+      y: cy + Math.sin(ang) * r
+    };
+  });
+
+  // 反発ステップで重なりを緩和しつつ安全円内に収める
+  for (let iter = 0; iter < 48; iter++) {
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        let dx = b.x - a.x;
+        let dy = b.y - a.y;
+        let dist = Math.hypot(dx, dy);
+        const minDist = a.boundR + b.boundR + gap;
+        if (dist < minDist) {
+          if (dist < 0.001) {
+            dx = 1;
+            dy = 0;
+            dist = 1;
+          }
+          const push = (minDist - dist) * 0.52;
+          const ux = dx / dist;
+          const uy = dy / dist;
+          a.x -= ux * push;
+          a.y -= uy * push;
+          b.x += ux * push;
+          b.y += uy * push;
+        }
+      }
+    }
+
+    for (const node of nodes) {
+      const dx = node.x - cx;
+      const dy = node.y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > node.maxOrbitR && d > 0.001) {
+        const s = node.maxOrbitR / d;
+        node.x = cx + dx * s;
+        node.y = cy + dy * s;
+      }
+    }
+  }
+
+  return nodes.map(n => ({
+    ...n,
+    orbitR: Math.hypot(n.x - cx, n.y - cy),
+    baseAngle: Math.atan2(n.y - cy, n.x - cx)
+  }));
 }
 
 function buildTheaterItems(records) {
@@ -53,7 +177,6 @@ function buildTheaterItems(records) {
 
   if (validRecords.length === 0) {
     theaterItems = [];
-    totalLoopWidth = tWidth;
     if (emptyEl) emptyEl.style.display = 'flex';
     return;
   }
@@ -61,66 +184,48 @@ function buildTheaterItems(records) {
   if (emptyEl) emptyEl.style.display = 'none';
 
   const isMobile = tWidth <= 640;
-  const safeTop = (isMobile ? 64 : 74);
-  const safeBottom = isMobile ? 48 : 54;
-  const availH = Math.max(200, tHeight - safeTop - safeBottom);
+  const safeTop = isMobile ? 64 : 74;
+  const safeBottom = isMobile ? 28 : 34;
+  const safeX = isMobile ? 16 : 28;
+  const availH = Math.max(180, tHeight - safeTop - safeBottom);
+  const availW = Math.max(180, tWidth - safeX * 2);
 
-  // 画面高さと星座数に応じてレーン(段)を決定
-  let laneRatios = [0.46];
-  if (validRecords.length >= 2 && availH >= 420) {
-    laneRatios = isMobile ? [0.30, 0.68] : [0.32, 0.64];
-  }
-  if (validRecords.length >= 4 && availH >= 620 && !isMobile) {
-    laneRatios = [0.24, 0.52, 0.78];
-  }
+  pivotX = tWidth / 2;
+  pivotY = safeTop + availH / 2;
+  const availR = Math.max(70, Math.min(availW / 2, availH / 2));
 
-  // 星座数・画面サイズに応じた目標ボックスサイズ
-  const shortSide = Math.min(tWidth, availH);
-  const sizeFactor = validRecords.length <= 2 ? 0.38 : (validRecords.length <= 5 ? 0.30 : 0.25);
-  const targetBox = Math.max(110, Math.min(300, shortSide * sizeFactor));
-  const gapX = Math.max(isMobile ? 76 : 110, tWidth * (validRecords.length <= 2 ? 0.22 : 0.13));
+  const count = validRecords.length;
+  // 全体の面積から1星座あたりの目標占有半径を算出
+  const packingFactor = count === 1 ? 0.30 : (count <= 3 ? 0.42 : 0.48);
+  const areaPerItem = (Math.PI * availR * availR * packingFactor) / count;
+  const idealRadius = Math.sqrt(areaPerItem / Math.PI);
+  const maxItemRadius = availR * (count === 1 ? 0.48 : (count <= 3 ? 0.36 : 0.28));
+  const targetItemRadius = Math.max(30, Math.min(maxItemRadius, idealRadius));
 
-  const built = [];
-  let cursorX = tWidth * 0.18;
-
-  validRecords.forEach((rec, index) => {
+  const prepared = [];
+  for (let i = 0; i < validRecords.length; i++) {
+    const rec = validRecords[i];
     const { parsedStars, parsedLines } = decodeRecordStarsAndLines(rec.stars, rec.lines);
-    if (parsedStars.length === 0) return;
+    if (parsedStars.length === 0) continue;
 
-    let minNx = Infinity, maxNx = -Infinity;
-    let minNy = Infinity, maxNy = -Infinity;
+    let sumX = 0;
+    let sumY = 0;
     for (const s of parsedStars) {
-      if (s.nx < minNx) minNx = s.nx;
-      if (s.nx > maxNx) maxNx = s.nx;
-      if (s.ny < minNy) minNy = s.ny;
-      if (s.ny > maxNy) maxNy = s.ny;
+      sumX += s.nx;
+      sumY += s.ny;
     }
+    const centerNx = sumX / parsedStars.length;
+    const centerNy = sumY / parsedStars.length;
 
-    const centerNx = (minNx + maxNx) / 2;
-    const centerNy = (minNy + maxNy) / 2;
-    const spanX = Math.max(0.16, maxNx - minNx);
-    const spanY = Math.max(0.16, maxNy - minNy);
-    const maxSpan = Math.max(spanX, spanY);
+    let maxDist = 0;
+    for (const s of parsedStars) {
+      const d = Math.hypot(s.nx - centerNx, s.ny - centerNy);
+      if (d > maxDist) maxDist = d;
+    }
+    const normRadius = Math.max(0.08, maxDist);
+    const baseScale = Math.min(availR * 0.95, (targetItemRadius * 0.72) / normRadius);
 
-    const scale = Math.min(shortSide * 0.62, targetBox / maxSpan);
-    const pxWidth = Math.max(96, spanX * scale + 52);
-    const pxHeight = Math.max(76, spanY * scale + 56);
-    const halfW = pxWidth / 2;
-
-    const laneIdx = index % laneRatios.length;
-    // 単調にならないよう控えめな縦ゆらぎを加える
-    const jitterRatio = ((index * 37) % 11 - 5) * 0.012;
-    const centerY = safeTop + availH * (laneRatios[laneIdx] + jitterRatio);
-
-    // 2段以上ある場合は少し詰めて自然な散らばりにする
-    const stepAdvance = laneRatios.length > 1
-      ? Math.max(pxWidth * 0.68 + gapX * 0.72, 130)
-      : (pxWidth + gapX);
-
-    const centerX = cursorX + halfW;
-    cursorX += stepAdvance;
-
-    built.push({
+    prepared.push({
       id: rec.id,
       name: (rec.name || '').trim() || '無名の星図',
       lineStyle: rec.lineStyle === 'dashed' ? 'dashed' : 'solid',
@@ -128,36 +233,38 @@ function buildTheaterItems(records) {
       lines: parsedLines,
       centerNx,
       centerNy,
-      scale,
-      halfW,
-      pxHeight,
-      x: centerX,
-      y: centerY,
-      phase: index * 1.37
+      normRadius,
+      baseScale
     });
-  });
+  }
 
-  if (built.length === 0) {
+  if (prepared.length === 0) {
     theaterItems = [];
-    totalLoopWidth = tWidth;
     if (emptyEl) emptyEl.style.display = 'flex';
     return;
   }
 
-  // 全星座が左端を越えた後に重ならず反対側から戻るための総ループ幅を保証
-  const lastItem = built[built.length - 1];
-  const minSpanForScreen = tWidth + lastItem.halfW * 2 + 160;
-  const contentSpan = (lastItem.x + lastItem.halfW) - (built[0].x - built[0].halfW) + gapX;
-  totalLoopWidth = Math.max(minSpanForScreen, contentSpan);
+  // 段階的に縮小を試みつつ重なりのない配置を探索
+  const shrinkSteps = [1.0, 0.88, 0.76, 0.65, 0.54, 0.44];
+  let result = null;
+  for (const shrink of shrinkSteps) {
+    result = tryLayoutAtScale(prepared, pivotX, pivotY, availR, shrink);
+    if (result) break;
+  }
 
-  theaterItems = built;
+  if (!result) {
+    const fallbackShrink = Math.max(0.32, Math.min(0.6, 2.2 / Math.sqrt(prepared.length)));
+    result = layoutWithRelaxation(prepared, pivotX, pivotY, availR, fallbackShrink);
+  }
+
+  theaterItems = result;
 }
 
 function maybeSpawnShootingStar() {
   if (Math.random() < 0.004 && shootingStars.length < 1) {
-    const startX = tWidth * (0.25 + Math.random() * 0.65);
+    const startX = tWidth * (0.20 + Math.random() * 0.68);
     const startY = tHeight * (0.08 + Math.random() * 0.30);
-    const angle = Math.PI * 0.76 + (Math.random() - 0.5) * 0.18;
+    const angle = Math.PI * 0.76 + (Math.random() - 0.5) * 0.22;
     const speed = 420 + Math.random() * 240;
     shootingStars.push({
       x: startX,
@@ -177,8 +284,8 @@ function drawTheaterFrame(dt) {
 
   // 背景夜空グラデーション
   const bg = tCtx.createRadialGradient(
-    tWidth * 0.5, tHeight * 0.45, 0,
-    tWidth * 0.5, tHeight * 0.5, Math.max(tWidth, tHeight) * 0.85
+    pivotX, pivotY, 0,
+    pivotX, pivotY, Math.max(tWidth, tHeight) * 0.85
   );
   bg.addColorStop(0, '#0d1424');
   bg.addColorStop(0.58, '#070a12');
@@ -186,27 +293,33 @@ function drawTheaterFrame(dt) {
   tCtx.fillStyle = bg;
   tCtx.fillRect(0, 0, tWidth, tHeight);
 
-  // 淡い天の川帯
+  // 淡い天の川帯（天の極と一体感のある緩やかな回転）
   tCtx.save();
-  tCtx.translate(tWidth / 2, tHeight / 2);
-  tCtx.rotate(-0.32);
-  const milky = tCtx.createLinearGradient(0, -tHeight * 0.24, 0, tHeight * 0.24);
+  tCtx.translate(pivotX, pivotY);
+  tCtx.rotate(-0.32 + elapsedTime * ANGULAR_SPEED * 0.25);
+  const milky = tCtx.createLinearGradient(0, -tHeight * 0.26, 0, tHeight * 0.26);
   milky.addColorStop(0, 'rgba(130, 170, 230, 0)');
-  milky.addColorStop(0.5, 'rgba(130, 170, 230, 0.035)');
+  milky.addColorStop(0.5, 'rgba(130, 170, 230, 0.032)');
   milky.addColorStop(1, 'rgba(130, 170, 230, 0)');
   tCtx.fillStyle = milky;
-  tCtx.fillRect(-tWidth, -tHeight * 0.24, tWidth * 2, tHeight * 0.48);
+  const diag = Math.hypot(tWidth, tHeight);
+  tCtx.fillRect(-diag, -tHeight * 0.26, diag * 2, tHeight * 0.52);
   tCtx.restore();
 
-  // 背景パララックス星
-  for (const s of bgLayers) {
-    s.xRatio -= (FLOW_SPEED_PX * s.speedRatio * dt) / Math.max(tWidth, 1);
-    if (s.xRatio < 0) s.xRatio += 1;
+  // 背景星も極を中心にゆっくり円状回転＆瞬き
+  const maxDiagR = Math.hypot(tWidth, tHeight) * 0.62;
+  for (const s of bgStars) {
+    const r = s.distRatio * maxDiagR;
+    const ang = s.baseAngle + elapsedTime * ANGULAR_SPEED * s.speedMul;
+    const sx = pivotX + Math.cos(ang) * r;
+    const sy = pivotY + Math.sin(ang) * r;
+    if (sx < -4 || sx > tWidth + 4 || sy < -4 || sy > tHeight + 4) continue;
+
     const twinkle = Math.sin(elapsedTime * s.twinkleSpeed + s.phase) * 0.14;
     tCtx.globalAlpha = Math.max(0.04, Math.min(0.82, s.alpha + twinkle));
     tCtx.fillStyle = s.tint;
     tCtx.beginPath();
-    tCtx.arc(s.xRatio * tWidth, s.yRatio * tHeight, s.r, 0, Math.PI * 2);
+    tCtx.arc(sx, sy, s.r, 0, Math.PI * 2);
     tCtx.fill();
   }
   tCtx.globalAlpha = 1;
@@ -236,35 +349,21 @@ function drawTheaterFrame(dt) {
     if (st.life <= 0) shootingStars.splice(i, 1);
   }
 
-  // 保存された星座のループ描画
+  // 全星座が天の極を中心に同じ角速度で円軌道周回（相対距離が一定で重ならない）
+  const angleDelta = elapsedTime * ANGULAR_SPEED;
+
   for (const item of theaterItems) {
-    item.x -= FLOW_SPEED_PX * dt;
-    if (item.x + item.halfW + 60 < 0) {
-      item.x += totalLoopWidth;
-    }
-
-    // 画面外にある場合はスキップして描画負荷を抑える
-    if (item.x - item.halfW - 60 > tWidth) continue;
-
-    // 画面左右端での静かなフェードイン／フェードアウト
-    const edgeMargin = Math.min(90, tWidth * 0.1);
-    let edgeAlpha = 1;
-    if (item.x < edgeMargin) {
-      edgeAlpha = Math.max(0.15, (item.x + item.halfW) / (edgeMargin + item.halfW));
-    } else if (item.x > tWidth - edgeMargin) {
-      edgeAlpha = Math.max(0.15, (tWidth - item.x + item.halfW) / (edgeMargin + item.halfW));
-    }
+    const curAng = item.baseAngle + angleDelta;
+    const curX = pivotX + Math.cos(curAng) * item.orbitR;
+    const curY = pivotY + Math.sin(curAng) * item.orbitR;
 
     const starMap = new Map(item.stars.map(s => [s.id, s]));
-    const starSizeMul = Math.max(0.68, Math.min(1.05, item.scale / 480));
-    const bobY = Math.sin(elapsedTime * 0.45 + item.phase) * 3;
-    const baseY = item.y + bobY;
+    const starSizeMul = Math.max(0.55, Math.min(1.0, item.scale / 460));
 
     tCtx.save();
-    tCtx.globalAlpha = Math.max(0, Math.min(1, edgeAlpha));
 
     // 星座線
-    tCtx.lineWidth = 1.05;
+    tCtx.lineWidth = 1.0;
     tCtx.strokeStyle = 'rgba(220, 228, 242, 0.52)';
     if (item.lineStyle === 'dashed') {
       tCtx.setLineDash([3.5, 4.5]);
@@ -272,22 +371,22 @@ function drawTheaterFrame(dt) {
       tCtx.setLineDash([]);
     }
 
-    let maxStarScreenY = baseY;
+    let maxStarScreenY = curY;
     for (const l of item.lines) {
       const s1 = starMap.get(l.from);
       const s2 = starMap.get(l.to);
       if (!s1 || !s2) continue;
 
-      const x1 = item.x + (s1.nx - item.centerNx) * item.scale;
-      const y1 = baseY + (s1.ny - item.centerNy) * item.scale;
-      const x2 = item.x + (s2.nx - item.centerNx) * item.scale;
-      const y2 = baseY + (s2.ny - item.centerNy) * item.scale;
+      const x1 = curX + (s1.nx - item.centerNx) * item.scale;
+      const y1 = curY + (s1.ny - item.centerNy) * item.scale;
+      const x2 = curX + (s2.nx - item.centerNx) * item.scale;
+      const y2 = curY + (s2.ny - item.centerNy) * item.scale;
 
       const dx = x2 - x1;
       const dy = y2 - y1;
       const dist = Math.hypot(dx, dy);
-      const gap1 = s1.size * starSizeMul + 5.5;
-      const gap2 = s2.size * starSizeMul + 5.5;
+      const gap1 = s1.size * starSizeMul + 5;
+      const gap2 = s2.size * starSizeMul + 5;
 
       if (dist > gap1 + gap2) {
         const ux = dx / dist;
@@ -301,10 +400,10 @@ function drawTheaterFrame(dt) {
 
     tCtx.setLineDash([]);
 
-    // 星の描画（元の色・等級・形を維持）
+    // 星の描画（元の配置・色・等級を維持）
     for (const s of item.stars) {
-      const px = item.x + (s.nx - item.centerNx) * item.scale;
-      const py = baseY + (s.ny - item.centerNy) * item.scale;
+      const px = curX + (s.nx - item.centerNx) * item.scale;
+      const py = curY + (s.ny - item.centerNy) * item.scale;
       if (py > maxStarScreenY) maxStarScreenY = py;
 
       const r = s.size * starSizeMul;
@@ -320,7 +419,7 @@ function drawTheaterFrame(dt) {
       tCtx.fill();
 
       if (s.size >= 4.5) {
-        const sp = r * 2.3;
+        const sp = r * 2.2;
         tCtx.strokeStyle = hexToRgba(s.color, 0.32);
         tCtx.lineWidth = 0.7;
         tCtx.beginPath();
@@ -335,12 +434,13 @@ function drawTheaterFrame(dt) {
       tCtx.fill();
     }
 
-    // 星座名の刻印
-    tCtx.font = '400 13px "Shippori Mincho", serif';
+    // 星座名（読みやすさのため水平保持）
+    const fontSize = Math.max(10.5, Math.min(13, item.boundR * 0.19));
+    tCtx.font = `400 ${fontSize}px "Shippori Mincho", serif`;
     tCtx.fillStyle = 'rgba(212, 180, 131, 0.80)';
     tCtx.textAlign = 'center';
     tCtx.textBaseline = 'top';
-    tCtx.fillText(item.name.split('').join(' '), item.x, maxStarScreenY + 18);
+    tCtx.fillText(item.name.split('').join(' '), curX, maxStarScreenY + 12);
 
     tCtx.restore();
   }
@@ -381,6 +481,7 @@ export function openTheater() {
   state.isTheaterOpen = true;
   overlayEl.classList.add('open');
   shootingStars = [];
+  elapsedTime = 0;
   resizeTheater();
   lastTimeMs = performance.now();
   if (rafId) cancelAnimationFrame(rafId);
