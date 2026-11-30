@@ -64,6 +64,7 @@ const starCountEl = document.getElementById('starCount');
 const lineCountEl = document.getElementById('lineCount');
 const undoBtn = document.getElementById('undoBtn');
 const clearBtn = document.getElementById('clearBtn');
+const eraserOptionsBar = document.getElementById('eraserOptionsBar');
 
 const menuToggleBtn = document.getElementById('menuToggleBtn');
 const navBackdrop = document.getElementById('navBackdrop');
@@ -184,18 +185,35 @@ function updateArchiveBadge(count = readArchiveList().length) {
   archiveCountBadge.textContent = String(count);
 }
 
+function syncOptionBarEmphasis() {
+  eraserOptionsBar.classList.toggle('muted', state.mode !== 'erase');
+}
+
 function updateCursor(isTouch) {
   if (state.isViewMode || isTouch || isModalActive()) {
     canvas.style.cursor = 'default';
     return;
   }
-  if (state.pointerPhase === 'eraser') {
-    canvas.style.cursor = 'none';
-  } else if (state.pointerPhase === 'connecting' || state.hoveredStar) {
-    canvas.style.cursor = 'pointer';
-  } else {
-    canvas.style.cursor = 'crosshair';
+  if (state.mode === 'connect') {
+    canvas.style.cursor = state.hoveredStar ? 'pointer' : 'crosshair';
+  } else if (state.mode === 'erase') {
+    if (state.erasePhase === 'eraser') {
+      canvas.style.cursor = 'none';
+    } else {
+      canvas.style.cursor = state.hoveredStar ? 'pointer' : 'default';
+    }
   }
+}
+
+function setMode(nextMode) {
+  if (state.isViewMode) return;
+  state.mode = nextMode;
+  clearTransientStates();
+  document.querySelectorAll('[data-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === nextMode);
+  });
+  syncOptionBarEmphasis();
+  updateCursor(state.lastPointerType !== 'mouse');
 }
 
 function clientToCanvas(clientX, clientY) {
@@ -203,7 +221,7 @@ function clientToCanvas(clientX, clientY) {
   return { x: clientX - rect.left, y: clientY - rect.top };
 }
 
-// --- Pointer Events（タップ削除 / ドラッグ結線 / 長押しドラッグ一時的消しゴム） ---
+// --- Pointer Events ---
 canvas.addEventListener('pointerdown', e => {
   if (state.isViewMode || isModalActive()) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -219,34 +237,55 @@ canvas.addEventListener('pointerdown', e => {
   state.lastPointerType = e.pointerType || 'mouse';
   state.isPointerDown = true;
   state.isPointerInside = true;
-  state.pointerPhase = 'pending';
+  state.didMove = false;
+
   state.downPos = { x: pos.x, y: pos.y };
   state.prevPos = { x: pos.x, y: pos.y };
   state.pointerPos = { x: pos.x, y: pos.y };
-  state.hitStarAtDown = findStarAt(pos.x, pos.y, isTouch ? 28 : 22);
-  state.selectedStar = null;
-  state.eraseSnapshot = null;
-  state.eraseDidMove = false;
-  state.eraseDidDelete = false;
   updateTelemetry();
 
-  // 長押し判定タイマー（420ms動かずに押し続けたら一時的消しゴムへ移行）
-  clearLongPressTimer();
-  const capturedPointerId = e.pointerId;
-  state.longPressTimer = setTimeout(() => {
-    state.longPressTimer = null;
-    if (!state.isPointerDown || state.activePointerId !== capturedPointerId) return;
-    if (state.pointerPhase !== 'pending' || state.isViewMode || isModalActive()) return;
+  const touchHitThreshold = isTouch ? 28 : 22;
 
-    state.pointerPhase = 'eraser';
-    state.eraserStartPos = { x: state.pointerPos.x, y: state.pointerPos.y };
-    state.eraseSnapshot = cloneState();
+  if (state.mode === 'connect') {
+    const hit = findStarAt(pos.x, pos.y, touchHitThreshold);
+    state.toggledSameStarInDown = false;
+    if (hit) {
+      if (state.selectedStar && state.selectedStar.id === hit.id) {
+        state.toggledSameStarInDown = true;
+      } else if (state.selectedStar && state.selectedStar.id !== hit.id) {
+        connectStars(state.selectedStar, hit);
+        state.selectedStar = null;
+        updateTelemetry();
+      } else {
+        state.selectedStar = hit;
+      }
+    } else {
+      state.selectedStar = null;
+    }
+  } else if (state.mode === 'erase') {
+    state.erasePhase = 'pending';
+    state.hitStarAtDown = findStarAt(pos.x, pos.y, touchHitThreshold);
+    state.eraseSnapshot = null;
     state.eraseDidMove = false;
     state.eraseDidDelete = false;
-    state.hitStarAtDown = null;
-    state.hoveredStar = null;
-    updateCursor(state.lastPointerType !== 'mouse');
-  }, LONG_PRESS_MS);
+
+    clearLongPressTimer();
+    const capturedPointerId = e.pointerId;
+    state.longPressTimer = setTimeout(() => {
+      state.longPressTimer = null;
+      if (!state.isPointerDown || state.activePointerId !== capturedPointerId) return;
+      if (state.mode !== 'erase' || state.erasePhase !== 'pending' || state.isViewMode || isModalActive()) return;
+
+      state.erasePhase = 'eraser';
+      state.eraserStartPos = { x: state.pointerPos.x, y: state.pointerPos.y };
+      state.eraseSnapshot = cloneState();
+      state.eraseDidMove = false;
+      state.eraseDidDelete = false;
+      state.hitStarAtDown = null;
+      state.hoveredStar = null;
+      updateCursor(state.lastPointerType !== 'mouse');
+    }, LONG_PRESS_MS);
+  }
 
   updateCursor(isTouch);
 });
@@ -257,7 +296,6 @@ window.addEventListener('pointermove', e => {
     return;
   }
 
-  // タッチ等、押下中以外のイベントや別の指は無視
   if (e.pointerType !== 'mouse' && (!state.isPointerDown || e.pointerId !== state.activePointerId)) {
     return;
   }
@@ -269,48 +307,49 @@ window.addEventListener('pointermove', e => {
   const isTouch = (e.pointerType || 'mouse') !== 'mouse';
   state.lastPointerType = e.pointerType || 'mouse';
 
+  if (state.isPointerDown && Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y) > DRAG_THRESHOLD_PX) {
+    state.didMove = true;
+  }
+
   state.prevPos = { x: state.pointerPos.x, y: state.pointerPos.y };
   state.pointerPos = { x: pos.x, y: pos.y };
   updateTelemetry();
 
   if (!state.isPointerDown) {
-    // 非押下時はマウスホバーのみ軽く反映（タッチは一切残さない）
     state.hoveredStar = isTouch ? null : findStarAt(pos.x, pos.y, 22);
     updateCursor(isTouch);
     return;
   }
 
-  if (state.pointerPhase === 'pending') {
-    const movedFromDown = Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y);
-    if (movedFromDown >= DRAG_THRESHOLD_PX) {
-      clearLongPressTimer();
-      if (state.hitStarAtDown) {
-        state.pointerPhase = 'connecting';
-        state.selectedStar = state.hitStarAtDown;
-        state.hoveredStar = findStarAt(pos.x, pos.y, isTouch ? 30 : 24);
-      } else {
-        state.pointerPhase = 'empty-drag';
+  if (state.mode === 'connect') {
+    state.hoveredStar = isTouch ? null : findStarAt(pos.x, pos.y, 26);
+  } else if (state.mode === 'erase') {
+    if (state.erasePhase === 'pending') {
+      const movedFromDown = Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y);
+      if (movedFromDown >= DRAG_THRESHOLD_PX) {
+        // 長押し成立前にドラッグされた場合は誤削除防止のためキャンセル扱い
+        clearLongPressTimer();
+        state.erasePhase = 'cancelled';
+        state.hitStarAtDown = null;
         state.hoveredStar = null;
       }
-    }
-  } else if (state.pointerPhase === 'connecting') {
-    state.hoveredStar = findStarAt(pos.x, pos.y, isTouch ? 30 : 24);
-  } else if (state.pointerPhase === 'eraser') {
-    state.hoveredStar = null;
-    if (!state.eraseDidMove) {
-      const movedSinceEraserStart = Math.hypot(
-        pos.x - state.eraserStartPos.x,
-        pos.y - state.eraserStartPos.y
-      );
-      if (movedSinceEraserStart >= ERASER_MOVE_THRESHOLD_PX) {
-        state.eraseDidMove = true;
-        if (eraseStarsAlongStroke(state.eraserStartPos, pos)) {
+    } else if (state.erasePhase === 'eraser') {
+      state.hoveredStar = null;
+      if (!state.eraseDidMove) {
+        const movedSinceEraserStart = Math.hypot(
+          pos.x - state.eraserStartPos.x,
+          pos.y - state.eraserStartPos.y
+        );
+        if (movedSinceEraserStart >= ERASER_MOVE_THRESHOLD_PX) {
+          state.eraseDidMove = true;
+          if (eraseStarsAlongStroke(state.eraserStartPos, pos)) {
+            updateTelemetry();
+          }
+        }
+      } else {
+        if (eraseStarsAlongStroke(state.prevPos, pos)) {
           updateTelemetry();
         }
-      }
-    } else {
-      if (eraseStarsAlongStroke(state.prevPos, pos)) {
-        updateTelemetry();
       }
     }
   }
@@ -327,42 +366,59 @@ function finishPointer(e, isCancel) {
   const pos = clientToCanvas(e.clientX, e.clientY);
   state.pointerPos = { x: pos.x, y: pos.y };
 
-  const phase = state.pointerPhase;
-  const downHit = state.hitStarAtDown;
+  const curMode = state.mode;
+  const didMove = state.didMove;
   const selStar = state.selectedStar;
+  const toggledSame = state.toggledSameStarInDown;
+  const ePhase = state.erasePhase;
+  const downHit = state.hitStarAtDown;
   const didEraserMove = state.eraseDidMove;
   const didEraserDelete = state.eraseDidDelete;
   const eraserSnap = state.eraseSnapshot;
 
-  // 先に状態をリセットし、離した後に一切判定が残らないようにする
-  clearTransientStates();
+  // 結線モードの起点選択維持判定以外は先にクリアする
+  state.activePointerId = null;
+  state.isPointerDown = false;
+  state.didMove = false;
+  state.toggledSameStarInDown = false;
+  state.erasePhase = 'idle';
+  state.hitStarAtDown = null;
+  state.eraseSnapshot = null;
+  state.eraseDidMove = false;
+  state.eraseDidDelete = false;
 
   if (!state.isViewMode && !isModalActive() && !isCancel) {
-    if (phase === 'pending') {
-      // タップ：ヒットした星1つだけを接続線とともに削除
-      if (downHit) {
-        if (deleteSingleStar(downHit.id)) {
+    if (curMode === 'connect') {
+      if (didMove && selStar) {
+        const target = findStarAt(pos.x, pos.y, isTouch ? 30 : 26);
+        if (target && target.id !== selStar.id) {
+          connectStars(selStar, target);
           updateTelemetry();
         }
+        state.selectedStar = null;
+      } else if (!didMove && toggledSame) {
+        state.selectedStar = null;
       }
-    } else if (phase === 'connecting' && selStar) {
-      // ドラッグ結線：別の星の上で離した場合のみ結線
-      const target = findStarAt(pos.x, pos.y, isTouch ? 30 : 26);
-      if (target && target.id !== selStar.id) {
-        if (connectStars(selStar, target)) {
+    } else if (curMode === 'erase') {
+      if (ePhase === 'pending') {
+        // タップ：ヒットした星1つだけを接続線とともに削除
+        if (downHit && deleteSingleStar(downHit.id)) {
           updateTelemetry();
         }
-      }
-    } else if (phase === 'eraser') {
-      // 長押し＋ドラッグ：実際に動かして星が消えた時のみ1ストロークとして履歴を積む
-      if (didEraserMove && didEraserDelete && eraserSnap) {
-        pushSnapshot(eraserSnap);
-        updateTelemetry();
+      } else if (ePhase === 'eraser') {
+        // 長押し＋ドラッグ：実際に動かして星を消した場合のみ1ストロークとして履歴保存
+        if (didEraserMove && didEraserDelete && eraserSnap) {
+          pushSnapshot(eraserSnap);
+          updateTelemetry();
+        }
       }
     }
+  } else if (isCancel) {
+    state.selectedStar = null;
   }
 
   if (isTouch) {
+    state.hoveredStar = null;
     state.isPointerInside = false;
   } else if (!state.isViewMode && !isModalActive()) {
     state.hoveredStar = findStarAt(pos.x, pos.y, 22);
@@ -459,6 +515,7 @@ function refreshArchiveOverlay() {
       syncAllUiFromState();
       switchScreen('studio');
       if (state.isViewMode) toggleViewMode(false);
+      setMode('connect');
     },
     onView: () => {
       syncAllUiFromState();
@@ -523,7 +580,23 @@ saveArchiveBtn.addEventListener('click', () => {
   }
 });
 
-// --- 言霊・補助ツール・設定イベント ---
+// --- ツール・言霊・補助・設定イベント ---
+document.querySelectorAll('[data-mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    dismissMarginNote();
+    setMode(btn.dataset.mode);
+  });
+});
+
+document.querySelectorAll('#eraserGroup .eraser-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    dismissMarginNote();
+    document.querySelectorAll('#eraserGroup .eraser-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.eraserRadius = parseFloat(btn.dataset.radius);
+  });
+});
+
 function openCipherPopover() {
   if (state.isViewMode) return;
   dismissMarginNote();
@@ -556,6 +629,7 @@ document.getElementById('summonCipherBtn').addEventListener('click', () => {
   }
   if (generateStarsFromSeed(val)) {
     syncAllUiFromState();
+    setMode('connect');
   }
   closeCipherPopover();
 });
@@ -574,6 +648,7 @@ document.getElementById('randomScatterBtn').addEventListener('click', () => {
   const randomSeed = `RND-${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
   if (generateStarsFromSeed(randomSeed)) {
     syncAllUiFromState();
+    setMode('connect');
   }
   closeCipherPopover();
 });
@@ -864,6 +939,12 @@ window.addEventListener('keydown', e => {
     if (performUndo()) {
       syncAllUiFromState();
     }
+  } else if (e.key === '1') {
+    dismissMarginNote();
+    setMode('connect');
+  } else if (e.key === '2') {
+    dismissMarginNote();
+    setMode('erase');
   } else if (e.key.toLowerCase() === 'h') {
     toggleViewMode(true);
   } else if (e.key === 'Escape') {
@@ -898,6 +979,7 @@ function initInitialChart() {
   state.name = '白鳥の片翼';
   state.story = '真夜中、観測窓の隅で最後の一星が結ばれるのを待っている。';
   syncAllUiFromState();
+  setMode('connect');
 }
 
 function applyHashLoadResult() {
@@ -911,7 +993,8 @@ function applyHashLoadResult() {
     toggleViewMode(true);
   } else {
     toggleViewMode(false);
-    marginNote.textContent = 'この星群をドラッグで結び、あなただけの星座を編み上げてください';
+    setMode('connect');
+    marginNote.textContent = 'この星群に線を結び、あなただけの星座を編み上げてください';
     state.marginNoteDismissed = false;
     marginNote.classList.remove('hidden');
   }
@@ -973,4 +1056,5 @@ state.pointerPos = { x: state.width / 2, y: state.height / 2 };
 if (!applyHashLoadResult()) {
   initInitialChart();
 }
+syncOptionBarEmphasis();
 loop();
