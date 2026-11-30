@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>ASTERISM — 天球製図室</title>
+  <title>CAELIGRAPH — 天球製図室</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500&family=Shippori+Mincho:wght@400;600&display=swap" rel="stylesheet">
@@ -11,6 +11,7 @@
     :root {
       --bg-void: #05070c;
       --surface: rgba(11, 14, 22, 0.88);
+      --surface-solid: #0b0e16;
       --surface-hover: rgba(255, 255, 255, 0.06);
       --border: rgba(255, 255, 255, 0.11);
       --border-strong: rgba(255, 255, 255, 0.22);
@@ -50,7 +51,7 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    canvas {
+    canvas#skyCanvas {
       position: fixed;
       inset: 0;
       display: block;
@@ -60,7 +61,7 @@
       cursor: crosshair;
     }
 
-    body.view-mode canvas {
+    body.view-mode canvas#skyCanvas {
       cursor: default !important;
     }
 
@@ -74,17 +75,40 @@
                   transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
-    /* 左上：タイトルマーク */
-    .brand {
+    /* 左上：ハンバーガーメニュー＋ブランド統合バー */
+    .top-left-bar {
       position: fixed;
-      top: calc(16px + env(safe-area-inset-top));
-      left: calc(16px + env(safe-area-inset-left));
-      z-index: 10;
+      top: calc(14px + env(safe-area-inset-top));
+      left: calc(14px + env(safe-area-inset-left));
+      z-index: 16;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: opacity 0.28s ease;
+    }
+
+    .menu-toggle-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .menu-toggle-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      color: var(--brass);
+    }
+
+    .brand {
       display: flex;
       align-items: baseline;
-      gap: 10px;
+      gap: 9px;
       pointer-events: none;
-      transition: opacity 0.28s ease;
     }
 
     .brand-title {
@@ -102,10 +126,88 @@
       color: var(--text-secondary);
     }
 
+    /* ハンバーガーメニュー ドロップダウン */
+    .nav-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 26;
+      display: none;
+    }
+
+    .nav-backdrop.open {
+      display: block;
+    }
+
+    .nav-drawer {
+      position: fixed;
+      top: calc(54px + env(safe-area-inset-top));
+      left: calc(14px + env(safe-area-inset-left));
+      z-index: 27;
+      width: 224px;
+      padding: 6px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.78);
+    }
+
+    .nav-drawer.open {
+      display: flex;
+    }
+
+    .nav-item {
+      width: 100%;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      color: var(--text-secondary);
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    .nav-item:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .nav-item.active {
+      color: var(--brass);
+      background: var(--brass-dim);
+      border-color: rgba(212, 180, 131, 0.3);
+    }
+
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .archive-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .nav-item.active .archive-badge {
+      border-color: rgba(212, 180, 131, 0.45);
+      color: var(--brass);
+    }
+
     /* 銅版画の欄外注釈風マイクロコピー */
     .margin-note {
       position: fixed;
-      top: calc(18px + env(safe-area-inset-top));
+      top: calc(20px + env(safe-area-inset-top));
       left: 50%;
       transform: translateX(-50%);
       z-index: 6;
@@ -145,7 +247,7 @@
       color: var(--text-secondary);
     }
 
-    /* 右上：記録・設定ドロワー */
+    /* 右上：記録・表示設定ドロワー */
     .inspector {
       position: fixed;
       top: calc(14px + env(safe-area-inset-top));
@@ -365,6 +467,12 @@
       border-color: rgba(212, 180, 131, 0.52);
     }
 
+    .tool-btn.save-flash {
+      color: var(--brass);
+      border-color: rgba(212, 180, 131, 0.45);
+      background: var(--brass-dim);
+    }
+
     .tool-btn.export-btn {
       color: var(--text-primary);
       border-color: var(--border-strong);
@@ -488,7 +596,7 @@
     }
 
     body.view-mode .chrome:not(.view-controls),
-    body.view-mode .brand,
+    body.view-mode .top-left-bar,
     body.view-mode .telemetry,
     body.view-mode .margin-note {
       opacity: 0;
@@ -659,6 +767,213 @@
       background: var(--surface-hover);
     }
 
+    /* 観測書庫（保存一覧オーバーレイ） */
+    .archive-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: rgba(5, 7, 12, 0.90);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: none;
+      flex-direction: column;
+      padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+    }
+
+    .archive-overlay.open {
+      display: flex;
+    }
+
+    .archive-header {
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .archive-heading {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .archive-title {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      color: var(--brass);
+    }
+
+    .archive-sub {
+      font-family: var(--font-serif);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      color: var(--text-secondary);
+    }
+
+    .archive-scroll {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      width: 100%;
+    }
+
+    .archive-container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding-bottom: 24px;
+    }
+
+    .archive-empty {
+      min-height: 48dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      color: var(--text-secondary);
+      font-family: var(--font-serif);
+      font-size: 14px;
+      letter-spacing: 0.1em;
+    }
+
+    .archive-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+      gap: 16px;
+    }
+
+    .archive-card {
+      background: rgba(11, 14, 22, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+
+    .archive-card:hover {
+      border-color: rgba(212, 180, 131, 0.36);
+    }
+
+    .archive-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #04060b;
+      border-bottom: 1px solid var(--border);
+      overflow: hidden;
+    }
+
+    .archive-thumb-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .archive-card-body {
+      padding: 12px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .archive-card-name {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .archive-card-name.unnamed {
+      color: var(--text-muted);
+    }
+
+    .archive-card-story {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      min-height: 35px;
+    }
+
+    .archive-card-meta {
+      margin-top: auto;
+      padding-top: 6px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .archive-card-actions {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--border);
+    }
+
+    .card-act-btn {
+      background: transparent;
+      border: none;
+      border-right: 1px solid var(--border);
+      color: var(--text-secondary);
+      height: 34px;
+      font-family: var(--font-sans);
+      font-size: 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+      padding: 0 4px;
+      white-space: nowrap;
+    }
+
+    .card-act-btn:last-child {
+      border-right: none;
+    }
+
+    .card-act-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .card-act-btn.primary-act:hover {
+      color: var(--brass);
+    }
+
+    .card-act-btn.danger-act:hover {
+      color: var(--danger);
+    }
+
+    .card-act-btn.danger-act.confirming {
+      background: var(--danger-dim);
+      color: var(--danger);
+      font-weight: 500;
+    }
+
     /* 書き出し・共有モーダル */
     .modal-backdrop {
       position: fixed;
@@ -781,6 +1096,12 @@
       flex-shrink: 0;
     }
 
+    @media (max-width: 1220px) {
+      .margin-note {
+        top: calc(56px + env(safe-area-inset-top));
+      }
+    }
+
     @media (max-width: 1024px) {
       .telemetry { display: none; }
       .dock-sep { display: none; }
@@ -788,15 +1109,12 @@
         gap: 4px 8px;
         padding: 6px 8px;
       }
-      .margin-note {
-        top: calc(48px + env(safe-area-inset-top));
-      }
     }
 
     @media (max-width: 640px) {
       .brand-sub { display: none; }
       .inspector:not(.collapsed) {
-        top: calc(48px + env(safe-area-inset-top));
+        top: calc(54px + env(safe-area-inset-top));
         width: calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right));
         max-height: calc(100dvh - 175px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       }
@@ -815,6 +1133,9 @@
       .view-controls .label-text {
         display: none;
       }
+      .archive-overlay {
+        padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+      }
     }
   </style>
 </head>
@@ -822,11 +1143,34 @@
 
   <canvas id="skyCanvas"></canvas>
 
-  <!-- 左上ブランド -->
-  <div class="brand">
-    <span class="brand-title">ASTERISM</span>
-    <span class="brand-sub">天球製図室</span>
+  <!-- 左上：ハンバーガーメニュー＋ブランド -->
+  <div class="top-left-bar">
+    <button class="chrome menu-toggle-btn" id="menuToggleBtn" type="button" aria-label="メニューを開く" aria-expanded="false">
+      <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+    </button>
+    <div class="brand">
+      <span class="brand-title">CAELIGRAPH</span>
+      <span class="brand-sub">天球製図室</span>
+    </div>
   </div>
+
+  <!-- ハンバーガーメニュー ドロップダウン -->
+  <div class="nav-backdrop" id="navBackdrop"></div>
+  <nav class="chrome nav-drawer" id="navDrawer" aria-label="主メニュー">
+    <button class="nav-item active" id="navStudioBtn" type="button">
+      <span class="nav-item-left">
+        <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><path d="M4.8 10.8L11.2 5.2"/></svg>
+        <span>製図室</span>
+      </span>
+    </button>
+    <button class="nav-item" id="navArchiveBtn" type="button">
+      <span class="nav-item-left">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4.5 2.5h7v11l-3.5-2.5-3.5 2.5z"/></svg>
+        <span>観測書庫</span>
+      </span>
+      <span class="archive-badge" id="archiveCountBadge">0</span>
+    </button>
+  </nav>
 
   <!-- 銅版画の欄外注釈風マイクロコピー -->
   <div class="margin-note" id="marginNote">「星喚」で天球に星を招き、結線で星座を編み、銘板から名を授けてください</div>
@@ -873,7 +1217,7 @@
     </div>
   </aside>
 
-  <!-- 銘板キャプション（通常編集時はタップで記録欄を展開） -->
+  <!-- 銘板キャプション -->
   <div class="plate-caption" id="plateCaption" role="button" tabindex="0" title="タップして星座名や覚え書きを編集">
     <h2 id="captionTitle"></h2>
     <p id="captionStory"></p>
@@ -881,7 +1225,7 @@
 
   <!-- 下部ツールバー -->
   <nav class="chrome dock" id="dock" aria-label="製図ツール">
-    <!-- 左端：星を招く（言霊・無作為散星） -->
+    <!-- 左端：星を招く -->
     <div class="dock-group">
       <button class="tool-btn cipher-trigger show-label" id="scatterBtn" type="button" title="言葉から星を呼ぶ／無作為に星を散らす">
         <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
@@ -934,8 +1278,12 @@
 
     <div class="dock-sep"></div>
 
-    <!-- 鑑賞・書き出し -->
+    <!-- 保存・鑑賞・書き出し -->
     <div class="dock-group">
+      <button class="tool-btn show-label" id="saveArchiveBtn" type="button" title="観測書庫にこの星図を保存する">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4.5 2.5h7v11l-3.5-2.5-3.5 2.5z"/></svg>
+        <span class="label-text" id="saveBtnLabel">保存</span>
+      </button>
       <button class="tool-btn" id="viewBtn" type="button" title="鑑賞モード (H)">
         <svg class="icon" viewBox="0 0 16 16"><path d="M2 5.5V3h2.5M14 5.5V3h-2.5M2 10.5V13h2.5M14 10.5V13h-2.5"/></svg>
         <span class="label-text">鑑賞</span>
@@ -963,6 +1311,23 @@
       <span class="label-text">編集に戻る</span>
     </button>
   </div>
+
+  <!-- 観測書庫（保存一覧オーバーレイ） -->
+  <section class="archive-overlay" id="archiveOverlay" role="dialog" aria-modal="true" aria-label="観測書庫">
+    <header class="archive-header">
+      <div class="archive-heading">
+        <span class="archive-title">ARCHIVE</span>
+        <span class="archive-sub">観測書庫</span>
+      </div>
+      <button class="chrome tool-btn show-label" id="closeArchiveBtn" type="button">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        <span class="label-text">製図室へ戻る</span>
+      </button>
+    </header>
+    <div class="archive-scroll">
+      <div class="archive-container" id="archiveContainer"></div>
+    </div>
+  </section>
 
   <!-- 言霊星喚ポップオーバー -->
   <div class="popover-backdrop" id="cipherBackdrop"></div>
@@ -1049,6 +1414,20 @@
     const clearBtn = document.getElementById('clearBtn');
     const eraserOptionsBar = document.getElementById('eraserOptionsBar');
 
+    const menuToggleBtn = document.getElementById('menuToggleBtn');
+    const navBackdrop = document.getElementById('navBackdrop');
+    const navDrawer = document.getElementById('navDrawer');
+    const navStudioBtn = document.getElementById('navStudioBtn');
+    const navArchiveBtn = document.getElementById('navArchiveBtn');
+    const archiveCountBadge = document.getElementById('archiveCountBadge');
+
+    const archiveOverlay = document.getElementById('archiveOverlay');
+    const archiveContainer = document.getElementById('archiveContainer');
+    const closeArchiveBtn = document.getElementById('closeArchiveBtn');
+
+    const saveArchiveBtn = document.getElementById('saveArchiveBtn');
+    const saveBtnLabel = document.getElementById('saveBtnLabel');
+
     const cipherBackdrop = document.getElementById('cipherBackdrop');
     const cipherPopover = document.getElementById('cipherPopover');
     const cipherInput = document.getElementById('cipherInput');
@@ -1061,6 +1440,7 @@
     const recordVideoBtn = document.getElementById('recordVideoBtn');
     const recordLabel = document.getElementById('recordLabel');
 
+    const STORAGE_KEY = 'caeligraph_archive_v1';
     const SIZE_VALUES = [5.2, 3.6, 2.3];
     const COLOR_VALUES = ['#f2f6ff', '#9ec5ff', '#ffe7ba', '#ffb88c'];
     const GREEK_BAYER = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ'];
@@ -1082,9 +1462,10 @@
 
     let stars = [];
     let lines = [];
-    let history = [];
+    let historyStack = [];
     let nextId = 1;
     let bgStars = [];
+    let currentSavedId = null;
 
     // オンボーディング状態
     let marginNoteDismissed = false;
@@ -1108,6 +1489,8 @@
 
     let isEditingText = false;
     let isViewMode = false;
+    let isNavMenuOpen = false;
+    let isArchiveOpen = false;
     let isCipherOpen = false;
     let isExportModalOpen = false;
 
@@ -1179,6 +1562,16 @@
       return { ra: `${raH}h ${raM}m`, dec: `${decSign}${decAbs}° 00'` };
     }
 
+    function clearUrlHash() {
+      if (window.location.hash) {
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (_) {
+          window.location.hash = '';
+        }
+      }
+    }
+
     function dismissMarginNote() {
       if (marginNoteDismissed) return;
       marginNoteDismissed = true;
@@ -1240,14 +1633,15 @@
         stars: stars.map(s => ({ ...s })),
         lines: lines.map(l => ({ ...l })),
         name: nameInput.value,
-        story: storyInput.value
+        story: storyInput.value,
+        savedId: currentSavedId
       };
     }
 
     function pushSnapshot(snap) {
-      history.push(snap);
-      if (history.length > 50) history.shift();
-      undoBtn.disabled = history.length === 0;
+      historyStack.push(snap);
+      if (historyStack.length > 50) historyStack.shift();
+      undoBtn.disabled = historyStack.length === 0;
     }
 
     function saveHistory() {
@@ -1255,14 +1649,15 @@
     }
 
     function undo() {
-      if (isViewMode || isModalActive() || history.length === 0) return;
-      const prev = history.pop();
+      if (isViewMode || isModalActive() || historyStack.length === 0) return;
+      const prev = historyStack.pop();
       stars = prev.stars;
       lines = prev.lines;
       nameInput.value = prev.name !== undefined ? prev.name : nameInput.value;
       storyInput.value = prev.story !== undefined ? prev.story : storyInput.value;
+      currentSavedId = prev.savedId !== undefined ? prev.savedId : currentSavedId;
       clearTransientStates();
-      undoBtn.disabled = history.length === 0;
+      undoBtn.disabled = historyStack.length === 0;
       updateCaption();
       updateTelemetry();
     }
@@ -1278,8 +1673,446 @@
     }
 
     function isModalActive() {
-      return isCipherOpen || isExportModalOpen;
+      return isNavMenuOpen || isArchiveOpen || isCipherOpen || isExportModalOpen;
     }
+
+    // --- 観測書庫 (localStorage 永続化) ---
+    function readArchiveList() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter(r => r && typeof r.id === 'string' && Array.isArray(r.stars));
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function writeArchiveList(list) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        updateArchiveBadge();
+        return true;
+      } catch (err) {
+        console.warn('localStorage write failed:', err);
+        return false;
+      }
+    }
+
+    function updateArchiveBadge() {
+      const list = readArchiveList();
+      archiveCountBadge.textContent = String(list.length);
+    }
+
+    function saveCurrentChartToArchive() {
+      if (isViewMode || stars.length === 0) return;
+      dismissMarginNote();
+      const list = readArchiveList();
+      const idToIdx = new Map(stars.map((s, idx) => [s.id, idx]));
+      const now = Date.now();
+
+      const recordPayload = {
+        id: currentSavedId || `chart_${now}_${Math.random().toString(36).slice(2, 7)}`,
+        name: nameInput.value.trim(),
+        story: storyInput.value.trim(),
+        stars: stars.map(s => [
+          Math.round(s.nx * 10000) / 10000,
+          Math.round(s.ny * 10000) / 10000,
+          Math.max(0, SIZE_VALUES.indexOf(s.size)),
+          Math.max(0, COLOR_VALUES.indexOf(s.color))
+        ]),
+        lines: lines
+          .map(l => [idToIdx.get(l.from), idToIdx.get(l.to)])
+          .filter(p => p[0] !== undefined && p[1] !== undefined),
+        showGrid,
+        lineStyle,
+        updatedAt: now
+      };
+
+      const existingIdx = currentSavedId
+        ? list.findIndex(item => item.id === currentSavedId)
+        : -1;
+
+      if (existingIdx !== -1) {
+        list[existingIdx] = recordPayload;
+      } else {
+        list.unshift(recordPayload);
+      }
+
+      if (writeArchiveList(list)) {
+        currentSavedId = recordPayload.id;
+        saveBtnLabel.textContent = '記録しました';
+        saveArchiveBtn.classList.add('save-flash');
+        clearTimeout(saveArchiveBtn._timer);
+        saveArchiveBtn._timer = setTimeout(() => {
+          saveBtnLabel.textContent = '保存';
+          saveArchiveBtn.classList.remove('save-flash');
+        }, 1800);
+      }
+    }
+
+    function decodeRecordStarsAndLines(rawStars, rawLines) {
+      const parsedStars = [];
+      const idxToId = [];
+      let localNextId = 1;
+
+      for (const item of rawStars) {
+        if (!Array.isArray(item) || item.length < 2) continue;
+        const nx = Number(item[0]);
+        const ny = Number(item[1]);
+        if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
+
+        let size = 3.6;
+        if (item[2] !== undefined) {
+          const val2 = Number(item[2]);
+          if (SIZE_VALUES.includes(val2)) size = val2;
+          else size = SIZE_VALUES[Math.min(SIZE_VALUES.length - 1, Math.max(0, Math.round(val2) || 0))];
+        }
+
+        let color = '#f2f6ff';
+        if (typeof item[3] === 'string' && item[3].startsWith('#')) {
+          color = item[3];
+        } else if (item[3] !== undefined) {
+          const idx3 = Math.min(COLOR_VALUES.length - 1, Math.max(0, Number(item[3]) || 0));
+          color = COLOR_VALUES[idx3];
+        }
+
+        const st = {
+          id: localNextId++,
+          nx: Math.max(-1.5, Math.min(1.5, nx)),
+          ny: Math.max(-1.5, Math.min(1.5, ny)),
+          size,
+          color
+        };
+        idxToId.push(st.id);
+        parsedStars.push(st);
+      }
+
+      const parsedLines = [];
+      if (Array.isArray(rawLines)) {
+        const seen = new Set();
+        for (const pair of rawLines) {
+          if (!Array.isArray(pair) || pair.length < 2) continue;
+          const idA = idxToId[pair[0]];
+          const idB = idxToId[pair[1]];
+          if (idA === undefined || idB === undefined || idA === idB) continue;
+          const key = idA < idB ? `${idA}_${idB}` : `${idB}_${idA}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            parsedLines.push({ from: idA, to: idB });
+          }
+        }
+      }
+
+      return { parsedStars, parsedLines, localNextId };
+    }
+
+    function loadArchiveRecord(record) {
+      clearUrlHash();
+      const { parsedStars, parsedLines, localNextId } = decodeRecordStarsAndLines(record.stars, record.lines);
+      stars = parsedStars;
+      lines = parsedLines;
+      nextId = localNextId;
+      historyStack = [];
+      undoBtn.disabled = true;
+      currentSavedId = record.id;
+      isolatedGuideMode = 'none';
+      dismissMarginNote();
+
+      nameInput.value = typeof record.name === 'string' ? record.name : '';
+      storyInput.value = typeof record.story === 'string' ? record.story : '';
+      setGridVisible(record.showGrid !== false);
+      setLineStyleValue(record.lineStyle === 'dashed' ? 'dashed' : 'solid');
+      clearTransientStates();
+      updateCaption();
+      updateTelemetry();
+    }
+
+    function formatArchiveDate(ts) {
+      const d = new Date(ts || Date.now());
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${y}.${m}.${day} ${hh}:${mm}`;
+    }
+
+    function renderArchiveThumbnail(thumbCanvas, record) {
+      const rect = thumbCanvas.getBoundingClientRect();
+      const w = Math.max(240, Math.round(rect.width) || 268);
+      const h = Math.max(180, Math.round(rect.height) || 201);
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      thumbCanvas.width = Math.round(w * ratio);
+      thumbCanvas.height = Math.round(h * ratio);
+
+      const tc = thumbCanvas.getContext('2d');
+      tc.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+      // 背景
+      const bg = tc.createRadialGradient(w * 0.5, h * 0.45, 0, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
+      bg.addColorStop(0, '#0c1220');
+      bg.addColorStop(0.7, '#060911');
+      bg.addColorStop(1, '#040508');
+      tc.fillStyle = bg;
+      tc.fillRect(0, 0, w, h);
+
+      // 微細な座標リング
+      if (record.showGrid !== false) {
+        tc.save();
+        tc.strokeStyle = 'rgba(180, 200, 235, 0.05)';
+        tc.lineWidth = 0.75;
+        tc.beginPath();
+        tc.arc(w / 2, h / 2, h * 0.34, 0, Math.PI * 2);
+        tc.stroke();
+        tc.restore();
+      }
+
+      const { parsedStars, parsedLines } = decodeRecordStarsAndLines(record.stars, record.lines);
+      if (parsedStars.length === 0) return;
+
+      // カード内にすべての星が綺麗に収まるようスケール算出
+      const availX = w / 2 - 22;
+      const availY = h / 2 - 20;
+      let sc = h * 0.96;
+      for (const s of parsedStars) {
+        if (Math.abs(s.nx) > 1e-5) sc = Math.min(sc, availX / Math.abs(s.nx));
+        if (Math.abs(s.ny) > 1e-5) sc = Math.min(sc, availY / Math.abs(s.ny));
+      }
+      sc = Math.max(40, sc);
+
+      const starMap = new Map(parsedStars.map(s => [s.id, s]));
+      const sizeMul = 0.65;
+
+      // 星座線
+      tc.save();
+      tc.lineWidth = 1;
+      tc.strokeStyle = 'rgba(220, 228, 242, 0.56)';
+      if (record.lineStyle === 'dashed') {
+        tc.setLineDash([3, 3.5]);
+      }
+      for (const l of parsedLines) {
+        const s1 = starMap.get(l.from);
+        const s2 = starMap.get(l.to);
+        if (!s1 || !s2) continue;
+        const x1 = w / 2 + s1.nx * sc;
+        const y1 = h / 2 + s1.ny * sc;
+        const x2 = w / 2 + s2.nx * sc;
+        const y2 = h / 2 + s2.ny * sc;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        const g1 = s1.size * sizeMul + 3.5;
+        const g2 = s2.size * sizeMul + 3.5;
+        if (dist > g1 + g2) {
+          const ux = dx / dist;
+          const uy = dy / dist;
+          tc.beginPath();
+          tc.moveTo(x1 + ux * g1, y1 + uy * g1);
+          tc.lineTo(x2 - ux * g2, y2 - uy * g2);
+          tc.stroke();
+        }
+      }
+      tc.restore();
+
+      // 星
+      for (const s of parsedStars) {
+        const px = w / 2 + s.nx * sc;
+        const py = h / 2 + s.ny * sc;
+        const r = s.size * sizeMul;
+        const haloR = r * 4;
+        const halo = tc.createRadialGradient(px, py, 0, px, py, haloR);
+        halo.addColorStop(0, hexToRgba(s.color, 1));
+        halo.addColorStop(0.25, hexToRgba(s.color, 0.35));
+        halo.addColorStop(1, 'rgba(0,0,0,0)');
+        tc.fillStyle = halo;
+        tc.beginPath();
+        tc.arc(px, py, haloR, 0, Math.PI * 2);
+        tc.fill();
+
+        tc.fillStyle = '#ffffff';
+        tc.beginPath();
+        tc.arc(px, py, r * 0.55, 0, Math.PI * 2);
+        tc.fill();
+      }
+    }
+
+    function renderArchiveList() {
+      const list = readArchiveList().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      archiveContainer.innerHTML = '';
+
+      if (list.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'archive-empty';
+        empty.innerHTML = `
+          <p>書庫に収められた星図はまだありません</p>
+          <button class="btn-secondary" id="emptyReturnBtn" type="button" style="flex:none;padding:0 18px;">製図室へ戻る</button>
+        `;
+        archiveContainer.appendChild(empty);
+        empty.querySelector('#emptyReturnBtn').addEventListener('click', closeArchiveOverlay);
+        return;
+      }
+
+      const grid = document.createElement('div');
+      grid.className = 'archive-grid';
+
+      for (const rec of list) {
+        const card = document.createElement('article');
+        card.className = 'archive-card';
+
+        const thumbWrap = document.createElement('div');
+        thumbWrap.className = 'archive-thumb-wrap';
+        const thumbCanvas = document.createElement('canvas');
+        thumbCanvas.className = 'archive-thumb-canvas';
+        thumbWrap.appendChild(thumbCanvas);
+
+        const body = document.createElement('div');
+        body.className = 'archive-card-body';
+
+        const titleEl = document.createElement('h3');
+        titleEl.className = rec.name ? 'archive-card-name' : 'archive-card-name unnamed';
+        titleEl.textContent = rec.name || '無名の星図';
+
+        const storyEl = document.createElement('p');
+        storyEl.className = 'archive-card-story';
+        storyEl.textContent = rec.story || '観測記録なし';
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'archive-card-meta';
+        const stCount = Array.isArray(rec.stars) ? rec.stars.length : 0;
+        const lnCount = Array.isArray(rec.lines) ? rec.lines.length : 0;
+        metaEl.innerHTML = `<span>${stCount} STARS · ${lnCount} SEGMENTS</span><span>${formatArchiveDate(rec.updatedAt)}</span>`;
+
+        body.appendChild(titleEl);
+        body.appendChild(storyEl);
+        body.appendChild(metaEl);
+
+        const actions = document.createElement('div');
+        actions.className = 'archive-card-actions';
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'card-act-btn primary-act';
+        editBtn.type = 'button';
+        editBtn.textContent = '編集';
+        editBtn.addEventListener('click', () => {
+          loadArchiveRecord(rec);
+          closeArchiveOverlay();
+          if (isViewMode) toggleViewMode(false);
+          setMode('connect');
+        });
+
+        const viewCardBtn = document.createElement('button');
+        viewCardBtn.className = 'card-act-btn';
+        viewCardBtn.type = 'button';
+        viewCardBtn.textContent = '鑑賞';
+        viewCardBtn.addEventListener('click', () => {
+          loadArchiveRecord(rec);
+          closeArchiveOverlay();
+          toggleViewMode(true);
+        });
+
+        const exportCardBtn = document.createElement('button');
+        exportCardBtn.className = 'card-act-btn';
+        exportCardBtn.type = 'button';
+        exportCardBtn.textContent = '書き出し';
+        exportCardBtn.addEventListener('click', () => {
+          loadArchiveRecord(rec);
+          closeArchiveOverlay();
+          if (isViewMode) toggleViewMode(false);
+          openExportModal();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'card-act-btn danger-act';
+        delBtn.type = 'button';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', () => {
+          if (!delBtn.classList.contains('confirming')) {
+            delBtn.classList.add('confirming');
+            delBtn.textContent = '削除する？';
+            clearTimeout(delBtn._confirmTimer);
+            delBtn._confirmTimer = setTimeout(() => {
+              delBtn.classList.remove('confirming');
+              delBtn.textContent = '削除';
+            }, 3000);
+          } else {
+            clearTimeout(delBtn._confirmTimer);
+            const nextList = readArchiveList().filter(item => item.id !== rec.id);
+            writeArchiveList(nextList);
+            if (currentSavedId === rec.id) {
+              currentSavedId = null;
+            }
+            renderArchiveList();
+          }
+        });
+
+        actions.appendChild(editBtn);
+        actions.appendChild(viewCardBtn);
+        actions.appendChild(exportCardBtn);
+        actions.appendChild(delBtn);
+
+        card.appendChild(thumbWrap);
+        card.appendChild(body);
+        card.appendChild(actions);
+        grid.appendChild(card);
+
+        requestAnimationFrame(() => renderArchiveThumbnail(thumbCanvas, rec));
+      }
+
+      archiveContainer.appendChild(grid);
+    }
+
+    function openNavMenu() {
+      if (isViewMode) return;
+      dismissMarginNote();
+      closeCipherPopover();
+      isNavMenuOpen = true;
+      navBackdrop.classList.add('open');
+      navDrawer.classList.add('open');
+      menuToggleBtn.setAttribute('aria-expanded', 'true');
+      navStudioBtn.classList.toggle('active', !isArchiveOpen);
+      navArchiveBtn.classList.toggle('active', isArchiveOpen);
+      updateArchiveBadge();
+    }
+
+    function closeNavMenu() {
+      isNavMenuOpen = false;
+      navBackdrop.classList.remove('open');
+      navDrawer.classList.remove('open');
+      menuToggleBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function openArchiveOverlay() {
+      closeNavMenu();
+      closeCipherPopover();
+      closeExportModal();
+      isArchiveOpen = true;
+      archiveOverlay.classList.add('open');
+      renderArchiveList();
+      navStudioBtn.classList.remove('active');
+      navArchiveBtn.classList.add('active');
+    }
+
+    function closeArchiveOverlay() {
+      isArchiveOpen = false;
+      archiveOverlay.classList.remove('open');
+      navStudioBtn.classList.add('active');
+      navArchiveBtn.classList.remove('active');
+    }
+
+    menuToggleBtn.addEventListener('click', () => {
+      if (isNavMenuOpen) closeNavMenu();
+      else openNavMenu();
+    });
+    navBackdrop.addEventListener('click', closeNavMenu);
+    navStudioBtn.addEventListener('click', () => {
+      closeNavMenu();
+      if (isArchiveOpen) closeArchiveOverlay();
+    });
+    navArchiveBtn.addEventListener('click', openArchiveOverlay);
+    closeArchiveBtn.addEventListener('click', closeArchiveOverlay);
+    saveArchiveBtn.addEventListener('click', saveCurrentChartToArchive);
 
     // 決定論的PRNG（言霊星喚：入力テキストは種としてのみ使い、一切記録・表示しない）
     function fnv1aBytes(str) {
@@ -1306,6 +2139,7 @@
       const cleanSeed = seedString.trim();
       if (!cleanSeed) return;
 
+      clearUrlHash();
       saveHistory();
       const rng = mulberry32(fnv1aBytes(cleanSeed));
       const count = 7 + Math.floor(rng() * 7); // 7〜13星
@@ -1347,9 +2181,9 @@
 
       stars = generated;
       lines = [];
+      currentSavedId = null;
       isolatedGuideMode = 'challenge';
 
-      // 入力ワードは絶対にタイトル・覚え書きに残さず、白紙から名付けられるようにリセット
       nameInput.value = '';
       storyInput.value = '';
       updateCaption();
@@ -1408,45 +2242,20 @@
         const data = JSON.parse(jsonStr);
         if (!data || !Array.isArray(data.st) || data.st.length === 0) return false;
 
-        nextId = 1;
-        stars = [];
-        lines = [];
-        history = [];
+        const { parsedStars, parsedLines, localNextId } = decodeRecordStarsAndLines(
+          data.st,
+          data.ch === 1 ? [] : data.ln
+        );
+        if (parsedStars.length === 0) return false;
+
+        stars = parsedStars;
+        lines = parsedLines;
+        nextId = localNextId;
+        historyStack = [];
         undoBtn.disabled = true;
-
-        const idxToId = [];
-        for (const item of data.st) {
-          if (!Array.isArray(item) || item.length < 2) continue;
-          const nx = Number(item[0]);
-          const ny = Number(item[1]);
-          if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
-          const sizeIdx = Math.min(SIZE_VALUES.length - 1, Math.max(0, Number(item[2]) || 0));
-          const colorIdx = Math.min(COLOR_VALUES.length - 1, Math.max(0, Number(item[3]) || 0));
-          const starObj = {
-            id: nextId++,
-            nx: Math.max(-1.5, Math.min(1.5, nx)),
-            ny: Math.max(-1.5, Math.min(1.5, ny)),
-            size: SIZE_VALUES[sizeIdx],
-            color: COLOR_VALUES[colorIdx]
-          };
-          idxToId.push(starObj.id);
-          stars.push(starObj);
-        }
-
-        if (stars.length === 0) return false;
+        currentSavedId = null;
 
         const isChallenge = data.ch === 1;
-        if (!isChallenge && Array.isArray(data.ln)) {
-          for (const pair of data.ln) {
-            if (!Array.isArray(pair) || pair.length < 2) continue;
-            const idA = idxToId[pair[0]];
-            const idB = idxToId[pair[1]];
-            if (idA !== undefined && idB !== undefined) {
-              addLineUnique(idA, idB);
-            }
-          }
-        }
-
         nameInput.value = typeof data.n === 'string' ? data.n.slice(0, 28) : '';
         storyInput.value = typeof data.s === 'string' ? data.s : '';
         setGridVisible(data.g !== 0);
@@ -1545,7 +2354,6 @@
       return true;
     }
 
-    // 消線モード：星は絶対に消さず、星座線（lines）のみを消去する
     function eraseLinesAlongStroke(fromPos, toPos) {
       const starMap = new Map(stars.map(s => [s.id, s]));
       const remainingLines = [];
@@ -1947,7 +2755,7 @@
         }
       }
 
-      if (!isExport && !isViewMode && mode === 'connect' && selectedStar && isPointerDown) {
+      if (!isExport && !isViewMode && !isModalActive() && mode === 'connect' && selectedStar && isPointerDown) {
         const p1 = toScreen(selectedStar.nx, selectedStar.ny, w, h, scale);
         c.setLineDash([3, 4]);
         c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
@@ -1961,7 +2769,7 @@
       // 孤立星パルス誘導用の接続セット
       let connectedIds = null;
       let challengePrimaryId = null;
-      if (!isExport && !isViewMode && isolatedGuideMode !== 'none' && mode === 'connect') {
+      if (!isExport && !isViewMode && !isModalActive() && isolatedGuideMode !== 'none' && mode === 'connect') {
         connectedIds = new Set();
         lines.forEach(l => { connectedIds.add(l.from); connectedIds.add(l.to); });
         if (isolatedGuideMode === 'challenge' && stars.length > 0 && lines.length === 0) {
@@ -1999,7 +2807,7 @@
         }
 
         let highlight = null;
-        if (!isExport && !isViewMode) {
+        if (!isExport && !isViewMode && !isModalActive()) {
           if (selectedStar && selectedStar.id === s.id) {
             highlight = '#d4b483';
           } else if (hoveredStar && hoveredStar.id === s.id) {
@@ -2039,7 +2847,7 @@
       }
 
       // 消線モード：消しゴム範囲表示
-      const showEraserRing = !isExport && !isViewMode && mode === 'erase' &&
+      const showEraserRing = !isExport && !isViewMode && !isModalActive() && mode === 'erase' &&
         (isPointerDown || (lastPointerType === 'mouse' && isPointerInside));
       if (showEraserRing) {
         c.save();
@@ -2089,7 +2897,7 @@
         }
       }
 
-      // 書き出し時のヘッダーメタ・タイトル銘板・Colophon（シード・入力語は一切出力しない）
+      // 書き出し時のヘッダーメタ・タイトル銘板・Colophon
       if (isExport) {
         const m = w < 1150 ? 40 : 36;
         const title = nameInput.value.trim();
@@ -2103,7 +2911,7 @@
         c.font = '400 12px "IBM Plex Mono", monospace';
         c.fillStyle = 'rgba(212, 180, 131, 0.78)';
         c.textAlign = 'left';
-        c.fillText(`ASTERISM  /  ${today}  /  ${stars.length} STARS`, m + 20, m + 30);
+        c.fillText(`CAELIGRAPH  /  ${today}  /  ${stars.length} STARS`, m + 20, m + 30);
 
         c.font = '400 11px "IBM Plex Mono", monospace';
         c.fillStyle = 'rgba(138, 147, 166, 0.72)';
@@ -2140,7 +2948,7 @@
         c.font = '400 10px "IBM Plex Mono", "Noto Sans JP", monospace';
         c.fillStyle = 'rgba(212, 180, 131, 0.54)';
         c.textAlign = 'right';
-        c.fillText('PLATE BY ASTERISM — 天球製図室', w - m, h - m + 18);
+        c.fillText('PLATE BY CAELIGRAPH — 天球製図室', w - m, h - m + 18);
 
         c.restore();
       }
@@ -2237,7 +3045,7 @@
             if (!wasCanceled && chunks.length > 0) {
               const blob = new Blob(chunks, { type: mime });
               const url = URL.createObjectURL(blob);
-              const slug = (nameInput.value.trim() || 'asterism_motion').replace(/[\\/:*?"<>|]/g, '_');
+              const slug = (nameInput.value.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
               const a = document.createElement('a');
               a.download = `${slug}.${ext}`;
               a.href = url;
@@ -2322,6 +3130,7 @@
     function openCipherPopover() {
       if (isViewMode) return;
       dismissMarginNote();
+      closeNavMenu();
       isCipherOpen = true;
       cipherInput.value = '';
       cipherBackdrop.classList.add('open');
@@ -2369,7 +3178,6 @@
 
     undoBtn.addEventListener('click', undo);
 
-    // 「線消去」：星は残したまま、引いた線だけをすべて消す
     clearBtn.addEventListener('click', () => {
       if (isViewMode || lines.length === 0) return;
       dismissMarginNote();
@@ -2431,7 +3239,6 @@
     nameInput.addEventListener('input', updateCaption);
     storyInput.addEventListener('input', updateCaption);
 
-    // 銘板直接タップ導線
     plateCaption.addEventListener('click', () => {
       if (isViewMode || isModalActive()) return;
       dismissMarginNote();
@@ -2478,6 +3285,7 @@
 
       if (isViewMode) {
         dismissMarginNote();
+        closeNavMenu();
         closeCipherPopover();
         if (document.activeElement && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
@@ -2564,6 +3372,7 @@
 
     function openExportModal() {
       dismissMarginNote();
+      closeNavMenu();
       closeCipherPopover();
       isExportModalOpen = true;
       exportModalBackdrop.classList.add('open');
@@ -2598,7 +3407,7 @@
 
     document.getElementById('downloadPlateBtn').addEventListener('click', () => {
       if (!currentPreviewUrl) return;
-      const slug = (nameInput.value.trim() || 'asterism_chart').replace(/[\\/:*?"<>|]/g, '_');
+      const slug = (nameInput.value.trim() || 'caeligraph_chart').replace(/[\\/:*?"<>|]/g, '_');
       const link = document.createElement('a');
       link.download = `${slug}_${exportRatio.replace(':', 'x')}.png`;
       link.href = currentPreviewUrl;
@@ -2610,9 +3419,9 @@
     const nativeShareBtn = document.getElementById('nativeShareBtn');
     const nativeShareLabel = document.getElementById('nativeShareLabel');
     nativeShareBtn.addEventListener('click', async () => {
-      const title = nameInput.value.trim() || 'ASTERISM — 天球製図室';
+      const title = nameInput.value.trim() || 'CAELIGRAPH — 天球製図室';
       const shareUrl = buildChartShareUrl(false);
-      const text = `${title}\n#ASTERISM #この星を繋いで`;
+      const text = `${title}\n#天球製図室 #Caeligraph #この星を繋いで`;
 
       if (navigator.share) {
         try {
@@ -2698,6 +3507,22 @@
         return;
       }
 
+      if (isNavMenuOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeNavMenu();
+        }
+        return;
+      }
+
+      if (isArchiveOpen) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeArchiveOverlay();
+        }
+        return;
+      }
+
       if (document.activeElement === nameInput || document.activeElement === storyInput) return;
 
       if (isViewMode) {
@@ -2721,6 +3546,7 @@
       stars = [];
       lines = [];
       nextId = 1;
+      currentSavedId = null;
       const initialStars = [
         { nx: -0.22, ny: -0.05, size: 3.6, color: '#9ec5ff' },
         { nx: -0.09, ny: -0.08, size: 3.6, color: '#f2f6ff' },
@@ -2751,7 +3577,10 @@
       document.fonts.ready.then(syncDockMetric);
     }
 
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', () => {
+      resize();
+      if (isArchiveOpen) renderArchiveList();
+    });
     window.addEventListener('orientationchange', () => setTimeout(resize, 150));
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', resize);
@@ -2761,6 +3590,7 @@
     });
 
     resize();
+    updateArchiveBadge();
     pointerPos = { x: width / 2, y: height / 2 };
     if (!loadFromUrlHash()) {
       initInitialChart();
