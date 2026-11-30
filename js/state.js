@@ -51,6 +51,7 @@ export const state = {
   isViewMode: false,
   isNavMenuOpen: false,
   isArchiveOpen: false,
+  isTheaterOpen: false,
   isCipherOpen: false,
   isExportModalOpen: false,
 
@@ -179,7 +180,13 @@ export function clearTransientStates() {
 }
 
 export function isModalActive() {
-  return state.isNavMenuOpen || state.isArchiveOpen || state.isCipherOpen || state.isExportModalOpen;
+  return (
+    state.isNavMenuOpen ||
+    state.isArchiveOpen ||
+    state.isTheaterOpen ||
+    state.isCipherOpen ||
+    state.isExportModalOpen
+  );
 }
 
 export function undo() {
