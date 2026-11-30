@@ -49,7 +49,7 @@
   </nav>
 
   <!-- 銅版画の欄外注釈風マイクロコピー -->
-  <div class="margin-note" id="marginNote">「星喚」で天球に星を招き、結線で星座を編み、銘板から名を授けてください</div>
+  <div class="margin-note" id="marginNote">星同士をドラッグで結び、タップや長押しで星を間引き、銘板から名を授けてください</div>
 
   <!-- 左下テレメトリ -->
   <div class="telemetry" id="telemetry">
@@ -106,33 +106,6 @@
         <svg class="icon" viewBox="0 0 16 16"><circle cx="4" cy="5" r="0.9"/><circle cx="11.5" cy="4" r="0.9"/><circle cx="8" cy="9" r="0.9"/><circle cx="4.5" cy="12" r="0.9"/><circle cx="12" cy="11.5" r="0.9"/></svg>
         <span class="label-text">星喚</span>
       </button>
-    </div>
-
-    <div class="dock-sep"></div>
-
-    <div class="dock-group">
-      <button class="tool-btn active show-label" data-mode="connect" type="button" title="星同士をタップまたはドラッグで繋ぐ (1)">
-        <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.6"/><circle cx="12.5" cy="4" r="1.6"/><path d="M4.8 10.8L11.2 5.2"/></svg>
-        <span class="label-text">結線</span>
-      </button>
-      <button class="tool-btn show-label" data-mode="erase" type="button" title="押している間触れた星座線を消す (2)">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-        <span class="label-text">消線</span>
-      </button>
-    </div>
-
-    <div class="dock-group option-bar muted" id="eraserOptionsBar" title="消しゴムのサイズ（小・中・大）">
-      <div class="eraser-group" id="eraserGroup">
-        <button class="eraser-btn" data-radius="10" type="button" title="消しゴム：小">
-          <span class="eraser-circle" style="width:6px;height:6px;"></span>
-        </button>
-        <button class="eraser-btn active" data-radius="22" type="button" title="消しゴム：中">
-          <span class="eraser-circle" style="width:11px;height:11px;"></span>
-        </button>
-        <button class="eraser-btn" data-radius="38" type="button" title="消しゴム：大">
-          <span class="eraser-circle" style="width:16px;height:16px;"></span>
-        </button>
-      </div>
     </div>
 
     <div class="dock-sep"></div>
@@ -196,12 +169,12 @@
     </div>
   </section>
 
-  <!-- 星空シアター（保存星座の周回表示画面） -->
+  <!-- 星空シアター（保存星座の円軌道周回表示画面） -->
   <section class="theater-overlay" id="theaterOverlay" role="dialog" aria-modal="true" aria-label="星空シアター">
     <canvas id="theaterCanvas"></canvas>
     <div class="theater-empty" id="theaterEmpty" style="display:none;">
       <p class="theater-empty-title">書庫に収められた星座がまだありません</p>
-      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると夜空に星座が流れます</p>
+      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると夜空に星座が巡ります</p>
     </div>
   </section>
 
