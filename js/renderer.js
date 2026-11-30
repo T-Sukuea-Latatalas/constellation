@@ -172,8 +172,6 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
 
   // 星座線
   c.save();
-  c.lineWidth = isExport ? 1.45 : 1.15;
-  c.strokeStyle = 'rgba(220, 228, 242, 0.58)';
   if (state.lineStyle === 'dashed') {
     c.setLineDash(isExport ? [6, 7] : [4, 5]);
   }
@@ -210,6 +208,12 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
       const curX = startX + (endX - startX) * lineProgress;
       const curY = startY + (endY - startY) * lineProgress;
 
+      const isHoveredEraseLine = !isExport && !state.isViewMode && !isModalActive() &&
+        state.mode === 'erase' && !state.isPointerDown && state.hoveredLineIndex === i;
+
+      c.lineWidth = isHoveredEraseLine ? 2.1 : (isExport ? 1.45 : 1.15);
+      c.strokeStyle = isHoveredEraseLine ? 'rgba(217, 124, 124, 0.92)' : 'rgba(220, 228, 242, 0.58)';
+
       c.beginPath();
       c.moveTo(startX, startY);
       c.lineTo(curX, curY);
@@ -220,6 +224,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
   if (!isExport && !state.isViewMode && !isModalActive() && state.mode === 'connect' && state.selectedStar && state.isPointerDown) {
     const p1 = toScreen(state.selectedStar.nx, state.selectedStar.ny, w, h, scale);
     c.setLineDash([3, 4]);
+    c.lineWidth = 1.15;
     c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
     c.beginPath();
     c.moveTo(p1.x, p1.y);
@@ -272,11 +277,11 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
 
     let highlight = null;
-    if (!isExport && !state.isViewMode && !isModalActive()) {
-      if (state.mode === 'connect' && state.selectedStar && state.selectedStar.id === s.id) {
+    if (!isExport && !state.isViewMode && !isModalActive() && state.mode === 'connect') {
+      if (state.selectedStar && state.selectedStar.id === s.id) {
         highlight = '#d4b483';
       } else if (state.hoveredStar && state.hoveredStar.id === s.id) {
-        highlight = state.mode === 'erase' ? 'rgba(217, 124, 124, 0.72)' : 'rgba(255, 255, 255, 0.45)';
+        highlight = 'rgba(255, 255, 255, 0.45)';
       }
     }
 
