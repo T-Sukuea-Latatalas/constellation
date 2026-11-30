@@ -8,13 +8,17 @@ export const EXPORT_PRESETS = {
   '9:16': { w: 1080, h: 1920 }
 };
 
+export const LONG_PRESS_MS = 420;
+export const DRAG_THRESHOLD_PX = 10;
+export const ERASER_MOVE_THRESHOLD_PX = 4;
+export const ERASER_RADIUS_PX = 22;
+
 export const state = {
   width: window.innerWidth,
   height: window.innerHeight,
   dpr: 1,
 
-  mode: 'connect', // 'connect' | 'erase'
-  eraserRadius: 22,
+  eraserRadius: ERASER_RADIUS_PX,
   showGrid: true,
   lineStyle: 'solid',
   exportRatio: '4:3',
@@ -32,6 +36,9 @@ export const state = {
   marginNoteDismissed: false,
   isolatedGuideMode: 'none', // 'none' | 'isolated' | 'challenge'
 
+  // ポインター操作ステートマシン: 'idle' | 'pending' | 'connecting' | 'eraser' | 'empty-drag'
+  pointerPhase: 'idle',
+  longPressTimer: null,
   activePointerId: null,
   lastPointerType: 'mouse',
   isPointerDown: false,
@@ -39,12 +46,13 @@ export const state = {
   downPos: { x: 0, y: 0 },
   prevPos: { x: 0, y: 0 },
   pointerPos: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
-  didMove: false,
+  eraserStartPos: { x: 0, y: 0 },
 
+  hitStarAtDown: null,
   selectedStar: null,
-  toggledSameStarInDown: false,
   hoveredStar: null,
   eraseSnapshot: null,
+  eraseDidMove: false,
   eraseDidDelete: false,
 
   isEditingText: false,
@@ -169,13 +177,23 @@ export function saveHistory() {
   pushSnapshot(cloneState());
 }
 
+export function clearLongPressTimer() {
+  if (state.longPressTimer !== null) {
+    clearTimeout(state.longPressTimer);
+    state.longPressTimer = null;
+  }
+}
+
 export function clearTransientStates() {
+  clearLongPressTimer();
+  state.pointerPhase = 'idle';
   state.activePointerId = null;
   state.isPointerDown = false;
+  state.hitStarAtDown = null;
   state.selectedStar = null;
-  state.toggledSameStarInDown = false;
   state.hoveredStar = null;
   state.eraseSnapshot = null;
+  state.eraseDidMove = false;
   state.eraseDidDelete = false;
 }
 
@@ -223,21 +241,6 @@ export function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
 }
 
-export function segmentToSegmentDist(a, b, c, d) {
-  const denom = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
-  if (Math.abs(denom) > 1e-9) {
-    const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / denom;
-    const u = -((a.x - b.x) * (a.y - c.y) - (a.y - b.y) * (a.x - c.x)) / denom;
-    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
-  }
-  return Math.min(
-    distToSegment(a.x, a.y, c.x, c.y, d.x, d.y),
-    distToSegment(b.x, b.y, c.x, c.y, d.x, d.y),
-    distToSegment(c.x, c.y, a.x, a.y, b.x, b.y),
-    distToSegment(d.x, d.y, a.x, a.y, b.x, b.y)
-  );
-}
-
 export function lineExists(idA, idB, list = state.lines) {
   return list.some(
     l => (l.from === idA && l.to === idB) || (l.from === idB && l.to === idA)
@@ -253,12 +256,7 @@ export function addLineUnique(idA, idB) {
   return false;
 }
 
-export function connectStars(s1, s2) {
-  if (!s1 || !s2 || s1.id === s2.id) return false;
-  if (lineExists(s1.id, s2.id)) return false;
-  saveHistory();
-  addLineUnique(s1.id, s2.id);
-
+export function updateIsolatedGuideAfterLineChange() {
   if (state.isolatedGuideMode === 'challenge' && state.lines.length > 0) {
     state.isolatedGuideMode = 'none';
   } else if (state.isolatedGuideMode === 'isolated') {
@@ -271,36 +269,49 @@ export function connectStars(s1, s2) {
       state.isolatedGuideMode = 'none';
     }
   }
+}
+
+export function connectStars(s1, s2) {
+  if (!s1 || !s2 || s1.id === s2.id) return false;
+  if (lineExists(s1.id, s2.id)) return false;
+  saveHistory();
+  addLineUnique(s1.id, s2.id);
+  updateIsolatedGuideAfterLineChange();
   return true;
 }
 
-export function eraseLinesAlongStroke(fromPos, toPos) {
-  const starMap = new Map(state.stars.map(s => [s.id, s]));
-  const remainingLines = [];
-  let changed = false;
+// タップした星1つとその星に繋がる線を削除（1回のUndo単位）
+export function deleteSingleStar(starId) {
+  const exists = state.stars.some(s => s.id === starId);
+  if (!exists) return false;
+  saveHistory();
+  state.stars = state.stars.filter(s => s.id !== starId);
+  state.lines = state.lines.filter(l => l.from !== starId && l.to !== starId);
+  updateIsolatedGuideAfterLineChange();
+  return true;
+}
 
-  for (const l of state.lines) {
-    const s1 = starMap.get(l.from);
-    const s2 = starMap.get(l.to);
-    if (!s1 || !s2) {
-      changed = true;
-      continue;
-    }
-    const p1 = toScreen(s1.nx, s1.ny);
-    const p2 = toScreen(s2.nx, s2.ny);
-    const d = segmentToSegmentDist(fromPos, toPos, p1, p2);
-    if (d <= state.eraserRadius) {
-      changed = true;
-    } else {
-      remainingLines.push(l);
+// 長押しドラッグ経路上の星とその接続線を連続削除（履歴確定はpointerup時に行う）
+export function eraseStarsAlongStroke(fromPos, toPos) {
+  const deletedIds = new Set();
+  for (const s of state.stars) {
+    const p = toScreen(s.nx, s.ny);
+    const d = distToSegment(p.x, p.y, fromPos.x, fromPos.y, toPos.x, toPos.y);
+    if (d <= state.eraserRadius + s.size * 0.6) {
+      deletedIds.add(s.id);
     }
   }
 
-  if (changed) {
-    state.lines = remainingLines;
-    state.eraseDidDelete = true;
+  if (deletedIds.size === 0) return false;
+
+  state.stars = state.stars.filter(s => !deletedIds.has(s.id));
+  state.lines = state.lines.filter(l => !deletedIds.has(l.from) && !deletedIds.has(l.to));
+  if (state.selectedStar && deletedIds.has(state.selectedStar.id)) {
+    state.selectedStar = null;
   }
-  return changed;
+  state.eraseDidDelete = true;
+  updateIsolatedGuideAfterLineChange();
+  return true;
 }
 
 export function getSortedStarsForBayer() {
