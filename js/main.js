@@ -31,6 +31,12 @@ import {
   saveCurrentChartToArchive,
   renderArchiveList
 } from './archive.js';
+import {
+  initTheater,
+  openTheater,
+  closeTheater,
+  resizeTheater
+} from './theater.js';
 
 const canvas = document.getElementById('skyCanvas');
 const ctx = canvas.getContext('2d');
@@ -58,11 +64,15 @@ const navBackdrop = document.getElementById('navBackdrop');
 const navDrawer = document.getElementById('navDrawer');
 const navStudioBtn = document.getElementById('navStudioBtn');
 const navArchiveBtn = document.getElementById('navArchiveBtn');
+const navTheaterBtn = document.getElementById('navTheaterBtn');
 const archiveCountBadge = document.getElementById('archiveCountBadge');
 
 const archiveOverlay = document.getElementById('archiveOverlay');
 const archiveContainer = document.getElementById('archiveContainer');
-const closeArchiveBtn = document.getElementById('closeArchiveBtn');
+
+const theaterOverlay = document.getElementById('theaterOverlay');
+const theaterCanvas = document.getElementById('theaterCanvas');
+const theaterEmpty = document.getElementById('theaterEmpty');
 
 const saveArchiveBtn = document.getElementById('saveArchiveBtn');
 const saveBtnLabel = document.getElementById('saveBtnLabel');
@@ -78,6 +88,8 @@ const replayLabel = document.getElementById('replayLabel');
 const replayIcon = document.getElementById('replayIcon');
 const recordVideoBtn = document.getElementById('recordVideoBtn');
 const recordLabel = document.getElementById('recordLabel');
+
+initTheater(theaterOverlay, theaterCanvas, theaterEmpty);
 
 const videoCapable = getSupportedVideoMime(canvas);
 if (videoCapable) {
@@ -382,17 +394,24 @@ recordVideoBtn.addEventListener('click', () => {
   else startPlayback(canvas, true, videoCapable, playbackCallbacks);
 });
 
-// --- メニュー・観測書庫制御 ---
+// --- 統一画面遷移（ハンバーガーメニュー経由） ---
+function syncNavActiveItem(screen) {
+  navStudioBtn.classList.toggle('active', screen === 'studio');
+  navArchiveBtn.classList.toggle('active', screen === 'archive');
+  navTheaterBtn.classList.toggle('active', screen === 'theater');
+}
+
 function openNavMenu() {
   if (state.isViewMode) return;
   dismissMarginNote();
   closeCipherPopover();
+  closeExportModal();
   state.isNavMenuOpen = true;
   navBackdrop.classList.add('open');
   navDrawer.classList.add('open');
   menuToggleBtn.setAttribute('aria-expanded', 'true');
-  navStudioBtn.classList.toggle('active', !state.isArchiveOpen);
-  navArchiveBtn.classList.toggle('active', state.isArchiveOpen);
+  const currentScreen = state.isArchiveOpen ? 'archive' : (state.isTheaterOpen ? 'theater' : 'studio');
+  syncNavActiveItem(currentScreen);
   updateArchiveBadge();
 }
 
@@ -406,43 +425,50 @@ function closeNavMenu() {
 function refreshArchiveOverlay() {
   renderArchiveList(archiveContainer, {
     onBadgeUpdate: updateArchiveBadge,
-    onClose: closeArchiveOverlay,
     onEdit: () => {
       syncAllUiFromState();
-      closeArchiveOverlay();
+      switchScreen('studio');
       if (state.isViewMode) toggleViewMode(false);
       setMode('connect');
     },
     onView: () => {
       syncAllUiFromState();
-      closeArchiveOverlay();
+      switchScreen('studio');
       toggleViewMode(true);
     },
     onExport: () => {
       syncAllUiFromState();
-      closeArchiveOverlay();
+      switchScreen('studio');
       if (state.isViewMode) toggleViewMode(false);
       openExportModal();
     }
   });
 }
 
-function openArchiveOverlay() {
+function switchScreen(target) {
   closeNavMenu();
   closeCipherPopover();
   closeExportModal();
-  state.isArchiveOpen = true;
-  archiveOverlay.classList.add('open');
-  refreshArchiveOverlay();
-  navStudioBtn.classList.remove('active');
-  navArchiveBtn.classList.add('active');
-}
 
-function closeArchiveOverlay() {
-  state.isArchiveOpen = false;
-  archiveOverlay.classList.remove('open');
-  navStudioBtn.classList.add('active');
-  navArchiveBtn.classList.remove('active');
+  if (target !== 'archive' && state.isArchiveOpen) {
+    state.isArchiveOpen = false;
+    archiveOverlay.classList.remove('open');
+  }
+
+  if (target !== 'theater' && state.isTheaterOpen) {
+    closeTheater();
+  }
+
+  if (target === 'archive') {
+    state.isArchiveOpen = true;
+    archiveOverlay.classList.add('open');
+    refreshArchiveOverlay();
+  } else if (target === 'theater') {
+    openTheater();
+  }
+
+  syncNavActiveItem(target);
+  updateCursor(state.lastPointerType !== 'mouse');
 }
 
 menuToggleBtn.addEventListener('click', () => {
@@ -450,12 +476,9 @@ menuToggleBtn.addEventListener('click', () => {
   else openNavMenu();
 });
 navBackdrop.addEventListener('click', closeNavMenu);
-navStudioBtn.addEventListener('click', () => {
-  closeNavMenu();
-  if (state.isArchiveOpen) closeArchiveOverlay();
-});
-navArchiveBtn.addEventListener('click', openArchiveOverlay);
-closeArchiveBtn.addEventListener('click', closeArchiveOverlay);
+navStudioBtn.addEventListener('click', () => switchScreen('studio'));
+navArchiveBtn.addEventListener('click', () => switchScreen('archive'));
+navTheaterBtn.addEventListener('click', () => switchScreen('theater'));
 
 saveArchiveBtn.addEventListener('click', () => {
   dismissMarginNote();
@@ -809,11 +832,7 @@ window.addEventListener('keydown', e => {
     return;
   }
 
-  if (state.isArchiveOpen) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      closeArchiveOverlay();
-    }
+  if (state.isArchiveOpen || state.isTheaterOpen) {
     return;
   }
 
@@ -877,6 +896,7 @@ function applyHashLoadResult() {
   const res = loadFromUrlHash();
   if (!res.loaded) return false;
 
+  switchScreen('studio');
   syncAllUiFromState();
   if (!res.isChallenge) {
     dismissMarginNote();
@@ -894,18 +914,21 @@ function applyHashLoadResult() {
 function loop() {
   state.frame++;
 
-  if (state.playback.active) {
-    const pb = getPlaybackMetrics(performance.now());
-    if (!state.recorderState.recording) {
-      const capAlpha = easeOutCubic((pb.elapsed - pb.tCaptionStart) / state.playback.captionFade);
-      plateCaption.style.opacity = String(capAlpha);
+  if (!state.isArchiveOpen && !state.isTheaterOpen) {
+    if (state.playback.active) {
+      const pb = getPlaybackMetrics(performance.now());
+      if (!state.recorderState.recording) {
+        const capAlpha = easeOutCubic((pb.elapsed - pb.tCaptionStart) / state.playback.captionFade);
+        plateCaption.style.opacity = String(capAlpha);
+      }
+      if (pb.elapsed >= pb.totalDur) {
+        stopPlayback(true, playbackCallbacks);
+      }
     }
-    if (pb.elapsed >= pb.totalDur) {
-      stopPlayback(true, playbackCallbacks);
-    }
+
+    renderToContext(ctx, state.width, state.height, getScale(), state.frame, false);
   }
 
-  renderToContext(ctx, state.width, state.height, getScale(), state.frame, false);
   requestAnimationFrame(loop);
 }
 
@@ -919,10 +942,19 @@ if (document.fonts && document.fonts.ready) {
 window.addEventListener('resize', () => {
   resize();
   if (state.isArchiveOpen) refreshArchiveOverlay();
+  if (state.isTheaterOpen) resizeTheater();
 });
-window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    resize();
+    if (state.isTheaterOpen) resizeTheater();
+  }, 150);
+});
 if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', resize);
+  window.visualViewport.addEventListener('resize', () => {
+    resize();
+    if (state.isTheaterOpen) resizeTheater();
+  });
 }
 window.addEventListener('hashchange', () => {
   applyHashLoadResult();
