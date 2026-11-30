@@ -13,9 +13,10 @@ import {
   clearTransientStates,
   isModalActive,
   findStarAt,
+  findLineAt,
   connectStars,
-  deleteSingleStar,
-  eraseStarsAlongStroke,
+  deleteSingleLinePair,
+  eraseLinesAlongStroke,
   easeOutCubic,
   getScale,
   toNorm
@@ -49,10 +50,8 @@ const canvas = document.getElementById('skyCanvas');
 const ctx = canvas.getContext('2d');
 
 const dock = document.getElementById('dock');
+const scatterBtn = document.getElementById('scatterBtn');
 const marginNote = document.getElementById('marginNote');
-const inspector = document.getElementById('inspector');
-const inspectorToggle = document.getElementById('inspectorToggle');
-const chevronIcon = document.getElementById('chevronIcon');
 const nameInput = document.getElementById('constellationName');
 const storyInput = document.getElementById('constellationStory');
 const plateCaption = document.getElementById('plateCaption');
@@ -65,6 +64,11 @@ const lineCountEl = document.getElementById('lineCount');
 const undoBtn = document.getElementById('undoBtn');
 const clearBtn = document.getElementById('clearBtn');
 const eraserOptionsBar = document.getElementById('eraserOptionsBar');
+
+const recordBtn = document.getElementById('recordBtn');
+const recordBackdrop = document.getElementById('recordBackdrop');
+const recordPopover = document.getElementById('recordPopover');
+const closeRecordBtn = document.getElementById('closeRecordBtn');
 
 const menuToggleBtn = document.getElementById('menuToggleBtn');
 const navBackdrop = document.getElementById('navBackdrop');
@@ -111,8 +115,10 @@ function dismissMarginNote() {
 
 function syncDockMetric() {
   const dockRect = dock.getBoundingClientRect();
+  const orbRect = scatterBtn.getBoundingClientRect();
   if (dockRect.height === 0) return;
-  const offset = Math.max(0, state.height - dockRect.top) + 18;
+  const topEdge = Math.min(dockRect.top, orbRect.top || dockRect.top);
+  const offset = Math.max(0, state.height - topEdge) + 18;
   document.documentElement.style.setProperty('--dock-offset', `${offset}px`);
 }
 
@@ -200,7 +206,7 @@ function updateCursor(isTouch) {
     if (state.erasePhase === 'eraser') {
       canvas.style.cursor = 'none';
     } else {
-      canvas.style.cursor = state.hoveredStar ? 'pointer' : 'default';
+      canvas.style.cursor = state.hoveredLineIndex !== -1 ? 'pointer' : 'default';
     }
   }
 }
@@ -244,10 +250,11 @@ canvas.addEventListener('pointerdown', e => {
   state.pointerPos = { x: pos.x, y: pos.y };
   updateTelemetry();
 
-  const touchHitThreshold = isTouch ? 28 : 22;
+  const touchStarThreshold = isTouch ? 28 : 22;
+  const lineHitThreshold = isTouch ? 20 : 14;
 
   if (state.mode === 'connect') {
-    const hit = findStarAt(pos.x, pos.y, touchHitThreshold);
+    const hit = findStarAt(pos.x, pos.y, touchStarThreshold);
     state.toggledSameStarInDown = false;
     if (hit) {
       if (state.selectedStar && state.selectedStar.id === hit.id) {
@@ -263,8 +270,10 @@ canvas.addEventListener('pointerdown', e => {
       state.selectedStar = null;
     }
   } else if (state.mode === 'erase') {
+    // タップ対象となる最も近い線1本を記録（星そのものは消さない）
     state.erasePhase = 'pending';
-    state.hitStarAtDown = findStarAt(pos.x, pos.y, touchHitThreshold);
+    const hitIdx = findLineAt(pos.x, pos.y, lineHitThreshold);
+    state.hitLineAtDown = hitIdx !== -1 ? { ...state.lines[hitIdx] } : null;
     state.eraseSnapshot = null;
     state.eraseDidMove = false;
     state.eraseDidDelete = false;
@@ -281,8 +290,8 @@ canvas.addEventListener('pointerdown', e => {
       state.eraseSnapshot = cloneState();
       state.eraseDidMove = false;
       state.eraseDidDelete = false;
-      state.hitStarAtDown = null;
-      state.hoveredStar = null;
+      state.hitLineAtDown = null;
+      state.hoveredLineIndex = -1;
       updateCursor(state.lastPointerType !== 'mouse');
     }, LONG_PRESS_MS);
   }
@@ -293,6 +302,7 @@ canvas.addEventListener('pointerdown', e => {
 window.addEventListener('pointermove', e => {
   if (state.isViewMode || isModalActive()) {
     state.hoveredStar = null;
+    state.hoveredLineIndex = -1;
     return;
   }
 
@@ -316,25 +326,36 @@ window.addEventListener('pointermove', e => {
   updateTelemetry();
 
   if (!state.isPointerDown) {
-    state.hoveredStar = isTouch ? null : findStarAt(pos.x, pos.y, 22);
+    if (isTouch) {
+      state.hoveredStar = null;
+      state.hoveredLineIndex = -1;
+    } else if (state.mode === 'connect') {
+      state.hoveredStar = findStarAt(pos.x, pos.y, 22);
+      state.hoveredLineIndex = -1;
+    } else if (state.mode === 'erase') {
+      state.hoveredStar = null;
+      state.hoveredLineIndex = findLineAt(pos.x, pos.y, 14);
+    }
     updateCursor(isTouch);
     return;
   }
 
   if (state.mode === 'connect') {
     state.hoveredStar = isTouch ? null : findStarAt(pos.x, pos.y, 26);
+    state.hoveredLineIndex = -1;
   } else if (state.mode === 'erase') {
+    state.hoveredStar = null;
+    state.hoveredLineIndex = -1;
+
     if (state.erasePhase === 'pending') {
       const movedFromDown = Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y);
       if (movedFromDown >= DRAG_THRESHOLD_PX) {
         // 長押し成立前にドラッグされた場合は誤削除防止のためキャンセル扱い
         clearLongPressTimer();
         state.erasePhase = 'cancelled';
-        state.hitStarAtDown = null;
-        state.hoveredStar = null;
+        state.hitLineAtDown = null;
       }
     } else if (state.erasePhase === 'eraser') {
-      state.hoveredStar = null;
       if (!state.eraseDidMove) {
         const movedSinceEraserStart = Math.hypot(
           pos.x - state.eraserStartPos.x,
@@ -342,12 +363,12 @@ window.addEventListener('pointermove', e => {
         );
         if (movedSinceEraserStart >= ERASER_MOVE_THRESHOLD_PX) {
           state.eraseDidMove = true;
-          if (eraseStarsAlongStroke(state.eraserStartPos, pos)) {
+          if (eraseLinesAlongStroke(state.eraserStartPos, pos)) {
             updateTelemetry();
           }
         }
       } else {
-        if (eraseStarsAlongStroke(state.prevPos, pos)) {
+        if (eraseLinesAlongStroke(state.prevPos, pos)) {
           updateTelemetry();
         }
       }
@@ -371,18 +392,17 @@ function finishPointer(e, isCancel) {
   const selStar = state.selectedStar;
   const toggledSame = state.toggledSameStarInDown;
   const ePhase = state.erasePhase;
-  const downHit = state.hitStarAtDown;
+  const downLineHit = state.hitLineAtDown;
   const didEraserMove = state.eraseDidMove;
   const didEraserDelete = state.eraseDidDelete;
   const eraserSnap = state.eraseSnapshot;
 
-  // 結線モードの起点選択維持判定以外は先にクリアする
   state.activePointerId = null;
   state.isPointerDown = false;
   state.didMove = false;
   state.toggledSameStarInDown = false;
   state.erasePhase = 'idle';
-  state.hitStarAtDown = null;
+  state.hitLineAtDown = null;
   state.eraseSnapshot = null;
   state.eraseDidMove = false;
   state.eraseDidDelete = false;
@@ -401,12 +421,12 @@ function finishPointer(e, isCancel) {
       }
     } else if (curMode === 'erase') {
       if (ePhase === 'pending') {
-        // タップ：ヒットした星1つだけを接続線とともに削除
-        if (downHit && deleteSingleStar(downHit.id)) {
+        // タップ：ヒットした線1本だけを削除（星は残す）
+        if (downLineHit && deleteSingleLinePair(downLineHit.from, downLineHit.to)) {
           updateTelemetry();
         }
       } else if (ePhase === 'eraser') {
-        // 長押し＋ドラッグ：実際に動かして星を消した場合のみ1ストロークとして履歴保存
+        // 長押し＋ドラッグ：実際に動かして線が消えた時のみ1ストロークとして履歴保存
         if (didEraserMove && didEraserDelete && eraserSnap) {
           pushSnapshot(eraserSnap);
           updateTelemetry();
@@ -419,9 +439,16 @@ function finishPointer(e, isCancel) {
 
   if (isTouch) {
     state.hoveredStar = null;
+    state.hoveredLineIndex = -1;
     state.isPointerInside = false;
   } else if (!state.isViewMode && !isModalActive()) {
-    state.hoveredStar = findStarAt(pos.x, pos.y, 22);
+    if (state.mode === 'connect') {
+      state.hoveredStar = findStarAt(pos.x, pos.y, 22);
+      state.hoveredLineIndex = -1;
+    } else if (state.mode === 'erase') {
+      state.hoveredStar = null;
+      state.hoveredLineIndex = findLineAt(pos.x, pos.y, 14);
+    }
   }
 
   updateCursor(isTouch);
@@ -447,7 +474,10 @@ canvas.addEventListener('pointerenter', e => {
 canvas.addEventListener('pointerleave', e => {
   if (e.pointerType === 'mouse') {
     state.isPointerInside = false;
-    if (!state.isPointerDown) state.hoveredStar = null;
+    if (!state.isPointerDown) {
+      state.hoveredStar = null;
+      state.hoveredLineIndex = -1;
+    }
   }
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -490,6 +520,7 @@ function openNavMenu() {
   if (state.isViewMode) return;
   dismissMarginNote();
   clearTransientStates();
+  closeRecordPopover();
   closeCipherPopover();
   closeExportModal();
   state.isNavMenuOpen = true;
@@ -533,6 +564,7 @@ function refreshArchiveOverlay() {
 
 function switchScreen(target) {
   closeNavMenu();
+  closeRecordPopover();
   closeCipherPopover();
   closeExportModal();
   clearTransientStates();
@@ -580,7 +612,7 @@ saveArchiveBtn.addEventListener('click', () => {
   }
 });
 
-// --- ツール・言霊・補助・設定イベント ---
+// --- ツール・記録・言霊・補助・設定イベント ---
 document.querySelectorAll('[data-mode]').forEach(btn => {
   btn.addEventListener('click', () => {
     dismissMarginNote();
@@ -597,11 +629,44 @@ document.querySelectorAll('#eraserGroup .eraser-btn').forEach(btn => {
   });
 });
 
+// 製図の記録ポップオーバー（ツールバーの「記録」ボタン／銘板タップ）
+function openRecordPopover(focusTitle = false) {
+  if (state.isViewMode) return;
+  dismissMarginNote();
+  clearTransientStates();
+  closeNavMenu();
+  closeCipherPopover();
+  state.isRecordOpen = true;
+  recordBackdrop.classList.add('open');
+  recordPopover.classList.add('open');
+  recordBtn.classList.add('active');
+  if (focusTitle) {
+    setTimeout(() => nameInput.focus(), 50);
+  }
+}
+
+function closeRecordPopover() {
+  state.isRecordOpen = false;
+  recordBackdrop.classList.remove('open');
+  recordPopover.classList.remove('open');
+  recordBtn.classList.remove('active');
+  nameInput.blur();
+  storyInput.blur();
+}
+
+recordBtn.addEventListener('click', () => {
+  if (state.isRecordOpen) closeRecordPopover();
+  else openRecordPopover(false);
+});
+closeRecordBtn.addEventListener('click', closeRecordPopover);
+recordBackdrop.addEventListener('click', closeRecordPopover);
+
 function openCipherPopover() {
   if (state.isViewMode) return;
   dismissMarginNote();
   clearTransientStates();
   closeNavMenu();
+  closeRecordPopover();
   state.isCipherOpen = true;
   cipherInput.value = '';
   cipherBackdrop.classList.add('open');
@@ -617,7 +682,7 @@ function closeCipherPopover() {
   cipherInput.blur();
 }
 
-document.getElementById('scatterBtn').addEventListener('click', openCipherPopover);
+scatterBtn.addEventListener('click', openCipherPopover);
 document.getElementById('closeCipherBtn').addEventListener('click', closeCipherPopover);
 cipherBackdrop.addEventListener('click', closeCipherPopover);
 
@@ -676,20 +741,6 @@ document.querySelectorAll('#lineStyleToggle .seg-btn').forEach(btn => {
   btn.addEventListener('click', () => setLineStyleValue(btn.dataset.val));
 });
 
-function setCollapsed(collapsed) {
-  inspector.classList.toggle('collapsed', collapsed);
-  chevronIcon.style.transform = collapsed ? 'rotate(-90deg)' : 'rotate(0deg)';
-}
-
-inspectorToggle.addEventListener('click', () => {
-  dismissMarginNote();
-  setCollapsed(!inspector.classList.contains('collapsed'));
-});
-
-if (window.innerWidth <= 920 || window.innerHeight <= 680) {
-  setCollapsed(true);
-}
-
 nameInput.addEventListener('input', () => {
   state.name = nameInput.value;
   updateCaption();
@@ -702,11 +753,7 @@ storyInput.addEventListener('input', () => {
 
 plateCaption.addEventListener('click', () => {
   if (state.isViewMode || isModalActive()) return;
-  dismissMarginNote();
-  setCollapsed(false);
-  setTimeout(() => {
-    nameInput.focus();
-  }, 60);
+  openRecordPopover(true);
 });
 
 plateCaption.addEventListener('keydown', e => {
@@ -716,7 +763,7 @@ plateCaption.addEventListener('keydown', e => {
   }
 });
 
-[nameInput, storyInput].forEach(el => {
+[nameInput, storyInput, cipherInput].forEach(el => {
   el.addEventListener('focus', () => {
     state.isEditingText = true;
     document.body.classList.add('editing-text');
@@ -729,17 +776,6 @@ plateCaption.addEventListener('keydown', e => {
   });
 });
 
-cipherInput.addEventListener('focus', () => {
-  state.isEditingText = true;
-  document.body.classList.add('editing-cipher');
-});
-cipherInput.addEventListener('blur', () => {
-  state.isEditingText = false;
-  document.body.classList.remove('editing-cipher');
-  window.scrollTo(0, 0);
-  setTimeout(resize, 120);
-});
-
 function toggleViewMode(force) {
   const next = force !== undefined ? force : !state.isViewMode;
   state.isViewMode = next;
@@ -748,6 +784,7 @@ function toggleViewMode(force) {
   if (state.isViewMode) {
     dismissMarginNote();
     closeNavMenu();
+    closeRecordPopover();
     closeCipherPopover();
     if (document.activeElement && typeof document.activeElement.blur === 'function') {
       document.activeElement.blur();
@@ -779,6 +816,7 @@ function openExportModal() {
   dismissMarginNote();
   clearTransientStates();
   closeNavMenu();
+  closeRecordPopover();
   closeCipherPopover();
   state.isExportModalOpen = true;
   exportModalBackdrop.classList.add('open');
@@ -913,6 +951,14 @@ window.addEventListener('keydown', e => {
     return;
   }
 
+  if (state.isRecordOpen) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeRecordPopover();
+    }
+    return;
+  }
+
   if (state.isNavMenuOpen) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1024,6 +1070,7 @@ function loop() {
 
 if (window.ResizeObserver) {
   new ResizeObserver(syncDockMetric).observe(dock);
+  new ResizeObserver(syncDockMetric).observe(scatterBtn);
 }
 if (document.fonts && document.fonts.ready) {
   document.fonts.ready.then(syncDockMetric);
