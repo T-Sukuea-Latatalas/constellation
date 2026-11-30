@@ -65,7 +65,7 @@ body.view-mode canvas#skyCanvas {
               transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* 左上：ハンバーガーメニュー＋ブランド統合バー（全画面で最前面近くを維持） */
+/* 左上：ハンバーガーメニュー＋ブランド統合バー */
 .top-left-bar {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top));
@@ -440,12 +440,6 @@ input[type="text"]:focus, textarea:focus {
   border-color: rgba(212, 180, 131, 0.35);
 }
 
-.tool-btn[data-mode="erase"].active {
-  color: var(--danger);
-  background: var(--danger-dim);
-  border-color: rgba(217, 124, 124, 0.35);
-}
-
 .tool-btn.cipher-trigger {
   color: var(--brass);
   border-color: rgba(212, 180, 131, 0.32);
@@ -477,54 +471,6 @@ input[type="text"]:focus, textarea:focus {
 .tool-btn:disabled {
   opacity: 0.32;
   pointer-events: none;
-}
-
-.option-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transition: opacity 0.2s ease;
-}
-
-.option-bar.muted {
-  opacity: 0.42;
-}
-
-.eraser-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.eraser-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: var(--text-secondary);
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.eraser-btn:hover {
-  color: var(--text-primary);
-  background: var(--surface-hover);
-}
-
-.eraser-btn.active {
-  color: var(--danger);
-  border-color: rgba(217, 124, 124, 0.4);
-  background: var(--danger-dim);
-}
-
-.eraser-circle {
-  border-radius: 50%;
-  border: 1.3px solid currentColor;
-  display: block;
 }
 
 /* 夜空のタイトル銘板（通常編集時はタップ可能） */
@@ -757,7 +703,7 @@ body.view-mode .view-controls {
   background: var(--surface-hover);
 }
 
-/* 観測書庫（保存一覧オーバーレイ：左上メニューの下から展開） */
+/* 観測書庫（保存一覧オーバーレイ） */
 .archive-overlay {
   position: fixed;
   inset: 0;
