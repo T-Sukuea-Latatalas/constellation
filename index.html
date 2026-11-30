@@ -13,7 +13,7 @@
 
   <canvas id="skyCanvas"></canvas>
 
-  <!-- 左上：ハンバーガーメニュー＋ブランド -->
+  <!-- 左上：ハンバーガーメニュー＋ブランド（全画面共通ナビゲーション） -->
   <div class="top-left-bar">
     <button class="chrome menu-toggle-btn" id="menuToggleBtn" type="button" aria-label="メニューを開く" aria-expanded="false">
       <svg class="icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
@@ -30,7 +30,7 @@
     <button class="nav-item active" id="navStudioBtn" type="button">
       <span class="nav-item-left">
         <svg class="icon" viewBox="0 0 16 16"><circle cx="3.5" cy="12" r="1.5"/><circle cx="12.5" cy="4" r="1.5"/><path d="M4.8 10.8L11.2 5.2"/></svg>
-        <span>製図室</span>
+        <span>編集画面</span>
       </span>
     </button>
     <button class="nav-item" id="navArchiveBtn" type="button">
@@ -39,6 +39,12 @@
         <span>観測書庫</span>
       </span>
       <span class="archive-badge" id="archiveCountBadge">0</span>
+    </button>
+    <button class="nav-item" id="navTheaterBtn" type="button">
+      <span class="nav-item-left">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M2 8c2.2-2.8 4.4-4 6-4s3.8 1.2 6 4c-2.2 2.8-4.4 4-6 4s-3.8-1.2-6-4z"/><circle cx="8" cy="8" r="1.6"/></svg>
+        <span>星空シアター</span>
+      </span>
     </button>
   </nav>
 
@@ -184,13 +190,18 @@
         <span class="archive-title">ARCHIVE</span>
         <span class="archive-sub">観測書庫</span>
       </div>
-      <button class="chrome tool-btn show-label" id="closeArchiveBtn" type="button">
-        <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
-        <span class="label-text">製図室へ戻る</span>
-      </button>
     </header>
     <div class="archive-scroll">
       <div class="archive-container" id="archiveContainer"></div>
+    </div>
+  </section>
+
+  <!-- 星空シアター（保存星座の周回表示画面） -->
+  <section class="theater-overlay" id="theaterOverlay" role="dialog" aria-modal="true" aria-label="星空シアター">
+    <canvas id="theaterCanvas"></canvas>
+    <div class="theater-empty" id="theaterEmpty" style="display:none;">
+      <p class="theater-empty-title">書庫に収められた星座がまだありません</p>
+      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると夜空に星座が流れます</p>
     </div>
   </section>
 
