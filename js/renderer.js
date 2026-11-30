@@ -217,7 +217,8 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
   }
 
-  if (!isExport && !state.isViewMode && !isModalActive() && state.mode === 'connect' && state.selectedStar && state.isPointerDown) {
+  // ドラッグ結線中のガイドライン
+  if (!isExport && !state.isViewMode && !isModalActive() && state.pointerPhase === 'connecting' && state.selectedStar) {
     const p1 = toScreen(state.selectedStar.nx, state.selectedStar.ny, w, h, scale);
     c.setLineDash([3, 4]);
     c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
@@ -231,7 +232,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
   // 孤立星パルス誘導用の接続セット
   let connectedIds = null;
   let challengePrimaryId = null;
-  if (!isExport && !state.isViewMode && !isModalActive() && state.isolatedGuideMode !== 'none' && state.mode === 'connect') {
+  if (!isExport && !state.isViewMode && !isModalActive() && state.isolatedGuideMode !== 'none') {
     connectedIds = new Set();
     state.lines.forEach(l => {
       connectedIds.add(l.from);
@@ -276,7 +277,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
       if (state.selectedStar && state.selectedStar.id === s.id) {
         highlight = '#d4b483';
       } else if (state.hoveredStar && state.hoveredStar.id === s.id) {
-        highlight = 'rgba(255, 255, 255, 0.45)';
+        highlight = state.pointerPhase === 'connecting' ? '#d4b483' : 'rgba(255, 255, 255, 0.45)';
       }
     }
 
@@ -286,7 +287,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
       const shouldPulse = state.isolatedGuideMode === 'isolated'
         ? !connectedIds.has(s.id)
         : (s.id === challengePrimaryId);
-      if (shouldPulse && (!state.selectedStar || state.selectedStar.id !== s.id)) {
+      if (shouldPulse && (!state.selectedStar || state.selectedStar.id !== s.id) && state.pointerPhase !== 'eraser') {
         const wave = (Math.sin(time * 0.055) + 1) * 0.5;
         c.save();
         c.strokeStyle = `rgba(212, 180, 131, ${0.18 + wave * 0.44})`;
@@ -311,13 +312,11 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
   }
 
-  // 消線モード：消しゴム範囲表示
-  const showEraserRing = !isExport && !state.isViewMode && !isModalActive() && state.mode === 'erase' &&
-    (state.isPointerDown || (state.lastPointerType === 'mouse' && state.isPointerInside));
-  if (showEraserRing) {
+  // 長押しによる一時的消しゴム範囲表示（長押し中のみ表示し、離したら即消える）
+  if (!isExport && !state.isViewMode && !isModalActive() && state.isPointerDown && state.pointerPhase === 'eraser') {
     c.save();
-    c.strokeStyle = state.isPointerDown ? 'rgba(217, 124, 124, 0.85)' : 'rgba(217, 124, 124, 0.45)';
-    c.fillStyle = state.isPointerDown ? 'rgba(217, 124, 124, 0.09)' : 'rgba(217, 124, 124, 0.03)';
+    c.strokeStyle = state.eraseDidMove ? 'rgba(217, 124, 124, 0.85)' : 'rgba(217, 124, 124, 0.55)';
+    c.fillStyle = state.eraseDidMove ? 'rgba(217, 124, 124, 0.09)' : 'rgba(217, 124, 124, 0.04)';
     c.lineWidth = 1.2;
     c.setLineDash([4, 4]);
     c.beginPath();
