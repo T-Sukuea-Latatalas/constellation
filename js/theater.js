@@ -7,16 +7,17 @@ let canvasEl = null;
 let emptyEl = null;
 let tCtx = null;
 
-let tWidth = window.innerWidth;
-let tHeight = window.innerHeight;
+let tWidth = 0;
+let tHeight = 0;
 let tDpr = 1;
 
 let rafId = null;
 let lastTimeMs = 0;
 let elapsedTime = 0;
 
-let pivotX = tWidth / 2;
-let pivotY = tHeight / 2;
+let pivotX = window.innerWidth / 2;
+let pivotY = window.innerHeight / 2;
+let preparedConstellations = [];
 let theaterItems = [];
 let bgStars = [];
 let shootingStars = [];
@@ -48,75 +49,110 @@ function initTheaterBackdropStars() {
   }
 }
 
-function tryLayoutAtScale(prepared, cx, cy, availR, shrink) {
-  const gap = Math.max(10, availR * 0.045 * shrink);
-  const placed = [];
+function getSafeMetrics() {
+  const isMobile = tWidth <= 640;
+  const safeTop = isMobile ? 64 : 74;
+  const safeBottom = isMobile ? 28 : 34;
+  const safeX = isMobile ? 16 : 28;
+  const availH = Math.max(180, tHeight - safeTop - safeBottom);
+  const availW = Math.max(180, tWidth - safeX * 2);
 
-  for (let i = 0; i < prepared.length; i++) {
-    const src = prepared[i];
-    const scale = src.baseScale * shrink;
-    const boundR = Math.max(24, src.normRadius * scale + 24 * shrink);
-    const maxOrbitR = Math.max(0, availR - boundR);
-    const minOrbitR = prepared.length === 1
-      ? Math.min(maxOrbitR, availR * 0.32)
-      : (prepared.length <= 3 ? Math.min(maxOrbitR, availR * 0.14) : 0);
+  const cx = tWidth / 2;
+  const cy = safeTop + availH / 2;
+  const availR = Math.max(70, Math.min(availW / 2, availH / 2));
 
-    let chosenX = cx;
-    let chosenY = cy;
-    let found = false;
+  return { cx, cy, availR };
+}
 
-    for (let attempt = 0; attempt < 140; attempt++) {
-      const r = minOrbitR + Math.sqrt(Math.random()) * Math.max(0, maxOrbitR - minOrbitR);
-      const ang = Math.random() * Math.PI * 2;
-      const px = cx + Math.cos(ang) * r;
-      const py = cy + Math.sin(ang) * r;
+function computeTargetItemRadius(count, availR) {
+  const packingFactor = count === 1 ? 0.30 : (count <= 3 ? 0.42 : 0.48);
+  const areaPerItem = (Math.PI * availR * availR * packingFactor) / count;
+  const idealRadius = Math.sqrt(areaPerItem / Math.PI);
+  const maxItemRadius = availR * (count === 1 ? 0.48 : (count <= 3 ? 0.36 : 0.28));
+  return Math.max(28, Math.min(maxItemRadius, idealRadius));
+}
 
-      let overlaps = false;
-      for (const other of placed) {
-        const minDist = boundR + other.boundR + gap;
-        if (Math.hypot(px - other.x, py - other.y) < minDist) {
-          overlaps = true;
+function computeBaseScale(src, availR, targetItemRadius) {
+  return Math.min(availR * 0.95, (targetItemRadius * 0.72) / src.normRadius);
+}
+
+// 初回オープン時のみ重ならない基準比率位置(unitX, unitY)を決定する
+function assignInitialUnitPositions(cx, cy, availR) {
+  const count = preparedConstellations.length;
+  if (count === 0) return;
+
+  const targetItemRadius = computeTargetItemRadius(count, availR);
+  const shrinkSteps = [1.0, 0.88, 0.76, 0.65, 0.54, 0.44];
+
+  for (const shrink of shrinkSteps) {
+    const gap = Math.max(10, availR * 0.045 * shrink);
+    const placed = [];
+    let failed = false;
+
+    for (let i = 0; i < count; i++) {
+      const src = preparedConstellations[i];
+      const baseScale = computeBaseScale(src, availR, targetItemRadius);
+      const scale = baseScale * shrink;
+      const boundR = Math.max(24, src.normRadius * scale + 24 * shrink);
+      const maxOrbitR = Math.max(0, availR - boundR);
+      const minOrbitR = count === 1
+        ? Math.min(maxOrbitR, availR * 0.32)
+        : (count <= 3 ? Math.min(maxOrbitR, availR * 0.14) : 0);
+
+      let found = false;
+      let chosenX = cx;
+      let chosenY = cy;
+
+      for (let attempt = 0; attempt < 140; attempt++) {
+        const r = minOrbitR + Math.sqrt(Math.random()) * Math.max(0, maxOrbitR - minOrbitR);
+        const ang = Math.random() * Math.PI * 2;
+        const px = cx + Math.cos(ang) * r;
+        const py = cy + Math.sin(ang) * r;
+
+        let overlaps = false;
+        for (const other of placed) {
+          if (Math.hypot(px - other.x, py - other.y) < boundR + other.boundR + gap) {
+            overlaps = true;
+            break;
+          }
+        }
+
+        if (!overlaps) {
+          chosenX = px;
+          chosenY = py;
+          found = true;
           break;
         }
       }
 
-      if (!overlaps) {
-        chosenX = px;
-        chosenY = py;
-        found = true;
+      if (!found) {
+        failed = true;
         break;
       }
+
+      placed.push({ x: chosenX, y: chosenY, boundR });
     }
 
-    if (!found) {
-      return null;
+    if (!failed) {
+      for (let i = 0; i < count; i++) {
+        preparedConstellations[i].unitX = (placed[i].x - cx) / availR;
+        preparedConstellations[i].unitY = (placed[i].y - cy) / availR;
+      }
+      return;
     }
-
-    placed.push({
-      ...src,
-      scale,
-      boundR,
-      x: chosenX,
-      y: chosenY,
-      orbitR: Math.hypot(chosenX - cx, chosenY - cy),
-      baseAngle: Math.atan2(chosenY - cy, chosenX - cx)
-    });
   }
 
-  return placed;
-}
-
-function layoutWithRelaxation(prepared, cx, cy, availR, shrink) {
-  const gap = Math.max(6, availR * 0.025 * shrink);
-  const nodes = prepared.map((src, idx) => {
-    const scale = src.baseScale * shrink;
-    const boundR = Math.max(22, src.normRadius * scale + 20 * shrink);
+  // 星座数が非常に多い場合のフォールバック（フィボナッチ螺旋＋緩和）
+  const fallbackShrink = Math.max(0.32, Math.min(0.6, 2.2 / Math.sqrt(count)));
+  const gap = Math.max(6, availR * 0.025 * fallbackShrink);
+  const nodes = preparedConstellations.map((src, idx) => {
+    const baseScale = computeBaseScale(src, availR, targetItemRadius);
+    const scale = baseScale * fallbackShrink;
+    const boundR = Math.max(22, src.normRadius * scale + 20 * fallbackShrink);
     const maxOrbitR = Math.max(0, availR - boundR);
-    const r = Math.sqrt((idx + 0.5) / prepared.length) * maxOrbitR;
-    const ang = idx * 2.3999632 + Math.random() * 0.6;
+    const r = Math.sqrt((idx + 0.5) / count) * maxOrbitR;
+    const ang = idx * 2.3999632;
     return {
-      ...src,
-      scale,
       boundR,
       maxOrbitR,
       x: cx + Math.cos(ang) * r,
@@ -124,6 +160,15 @@ function layoutWithRelaxation(prepared, cx, cy, availR, shrink) {
     };
   });
 
+  relaxNodes(nodes, cx, cy, gap);
+
+  for (let i = 0; i < count; i++) {
+    preparedConstellations[i].unitX = (nodes[i].x - cx) / availR;
+    preparedConstellations[i].unitY = (nodes[i].y - cy) / availR;
+  }
+}
+
+function relaxNodes(nodes, cx, cy, gap) {
   for (let iter = 0; iter < 48; iter++) {
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
@@ -161,20 +206,24 @@ function layoutWithRelaxation(prepared, cx, cy, availR, shrink) {
       }
     }
   }
-
-  return nodes.map(n => ({
-    ...n,
-    orbitR: Math.hypot(n.x - cx, n.y - cy),
-    baseAngle: Math.atan2(n.y - cy, n.x - cx)
-  }));
 }
 
-function buildTheaterItems(records) {
-  const validRecords = records
-    .filter(rec => rec && Array.isArray(rec.stars) && rec.stars.length > 0)
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+function hasOverlap(nodes, gap) {
+  for (let i = 0; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const a = nodes[i];
+      const b = nodes[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < a.boundR + b.boundR + gap) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
-  if (validRecords.length === 0) {
+// 既存の基準比率(unitX, unitY)を保ったまま現在の画面サイズに再レイアウト（荒ぶらない）
+function layoutTheaterItems() {
+  if (preparedConstellations.length === 0) {
     theaterItems = [];
     if (emptyEl) emptyEl.style.display = 'flex';
     return;
@@ -182,27 +231,82 @@ function buildTheaterItems(records) {
 
   if (emptyEl) emptyEl.style.display = 'none';
 
-  const isMobile = tWidth <= 640;
-  const safeTop = isMobile ? 64 : 74;
-  const safeBottom = isMobile ? 28 : 34;
-  const safeX = isMobile ? 16 : 28;
-  const availH = Math.max(180, tHeight - safeTop - safeBottom);
-  const availW = Math.max(180, tWidth - safeX * 2);
+  const { cx, cy, availR } = getSafeMetrics();
+  pivotX = cx;
+  pivotY = cy;
 
-  pivotX = tWidth / 2;
-  pivotY = safeTop + availH / 2;
-  const availR = Math.max(70, Math.min(availW / 2, availH / 2));
+  if (preparedConstellations[0].unitX === undefined) {
+    assignInitialUnitPositions(cx, cy, availR);
+  }
 
-  const count = validRecords.length;
-  const packingFactor = count === 1 ? 0.30 : (count <= 3 ? 0.42 : 0.48);
-  const areaPerItem = (Math.PI * availR * availR * packingFactor) / count;
-  const idealRadius = Math.sqrt(areaPerItem / Math.PI);
-  const maxItemRadius = availR * (count === 1 ? 0.48 : (count <= 3 ? 0.36 : 0.28));
-  const targetItemRadius = Math.max(30, Math.min(maxItemRadius, idealRadius));
+  const count = preparedConstellations.length;
+  const targetItemRadius = computeTargetItemRadius(count, availR);
+  const shrinkSteps = [1.0, 0.88, 0.76, 0.65, 0.54, 0.44, 0.35];
+
+  let chosenNodes = null;
+  for (const shrink of shrinkSteps) {
+    const gap = Math.max(8, availR * 0.04 * shrink);
+    const candidates = preparedConstellations.map(src => {
+      const baseScale = computeBaseScale(src, availR, targetItemRadius);
+      const scale = baseScale * shrink;
+      const boundR = Math.max(22, src.normRadius * scale + 22 * shrink);
+      const maxOrbitR = Math.max(0, availR - boundR);
+
+      let px = cx + src.unitX * availR;
+      let py = cy + src.unitY * availR;
+      const d = Math.hypot(px - cx, py - cy);
+      if (d > maxOrbitR && d > 0.001) {
+        const s = maxOrbitR / d;
+        px = cx + (px - cx) * s;
+        py = cy + (py - cy) * s;
+      }
+
+      return { src, scale, boundR, maxOrbitR, x: px, y: py };
+    });
+
+    if (!hasOverlap(candidates, gap)) {
+      chosenNodes = candidates;
+      break;
+    }
+  }
+
+  // 最小サイズでも重なる極狭画面では、現在の基準位置から最小限だけ押し出し緩和
+  if (!chosenNodes) {
+    const shrink = 0.35;
+    const gap = Math.max(4, availR * 0.02);
+    chosenNodes = preparedConstellations.map(src => {
+      const baseScale = computeBaseScale(src, availR, targetItemRadius);
+      const scale = baseScale * shrink;
+      const boundR = Math.max(18, src.normRadius * scale + 16 * shrink);
+      const maxOrbitR = Math.max(0, availR - boundR);
+      return {
+        src,
+        scale,
+        boundR,
+        maxOrbitR,
+        x: cx + src.unitX * availR,
+        y: cy + src.unitY * availR
+      };
+    });
+    relaxNodes(chosenNodes, cx, cy, gap);
+  }
+
+  theaterItems = chosenNodes.map(n => ({
+    ...n.src,
+    scale: n.scale,
+    boundR: n.boundR,
+    orbitR: Math.hypot(n.x - cx, n.y - cy),
+    baseAngle: Math.atan2(n.y - cy, n.x - cx)
+  }));
+}
+
+function buildPreparedConstellations(records) {
+  const validRecords = records
+    .filter(rec => rec && Array.isArray(rec.stars) && rec.stars.length > 0)
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
   const prepared = [];
-  for (let i = 0; i < validRecords.length; i++) {
-    const rec = validRecords[i];
+  for (const rec of validRecords) {
     const { parsedStars, parsedLines } = decodeRecordStarsAndLines(rec.stars, rec.lines);
     if (parsedStars.length === 0) continue;
 
@@ -221,7 +325,6 @@ function buildTheaterItems(records) {
       if (d > maxDist) maxDist = d;
     }
     const normRadius = Math.max(0.08, maxDist);
-    const baseScale = Math.min(availR * 0.95, (targetItemRadius * 0.72) / normRadius);
 
     prepared.push({
       id: rec.id,
@@ -232,29 +335,12 @@ function buildTheaterItems(records) {
       centerNx,
       centerNy,
       normRadius,
-      baseScale
+      unitX: undefined,
+      unitY: undefined
     });
   }
 
-  if (prepared.length === 0) {
-    theaterItems = [];
-    if (emptyEl) emptyEl.style.display = 'flex';
-    return;
-  }
-
-  const shrinkSteps = [1.0, 0.88, 0.76, 0.65, 0.54, 0.44];
-  let result = null;
-  for (const shrink of shrinkSteps) {
-    result = tryLayoutAtScale(prepared, pivotX, pivotY, availR, shrink);
-    if (result) break;
-  }
-
-  if (!result) {
-    const fallbackShrink = Math.max(0.32, Math.min(0.6, 2.2 / Math.sqrt(prepared.length)));
-    result = layoutWithRelaxation(prepared, pivotX, pivotY, availR, fallbackShrink);
-  }
-
-  theaterItems = result;
+  preparedConstellations = prepared;
 }
 
 function maybeSpawnShootingStar() {
@@ -477,14 +563,26 @@ export function initTheater(overlay, canvas, empty) {
 export function resizeTheater() {
   if (!overlayEl || !canvasEl || !state.isTheaterOpen) return;
   const rect = overlayEl.getBoundingClientRect();
-  tWidth = rect.width || window.innerWidth;
-  tHeight = rect.height || window.innerHeight;
-  tDpr = Math.min(window.devicePixelRatio || 1, 2);
+  const nextW = Math.round(rect.width || window.innerWidth);
+  const nextH = Math.round(rect.height || window.innerHeight);
+  const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (nextW === tWidth && nextH === tHeight && nextDpr === tDpr) {
+    return;
+  }
+
+  const sizeChanged = nextW !== tWidth || nextH !== tHeight;
+  tWidth = nextW;
+  tHeight = nextH;
+  tDpr = nextDpr;
+
   canvasEl.width = Math.round(tWidth * tDpr);
   canvasEl.height = Math.round(tHeight * tDpr);
   tCtx.setTransform(tDpr, 0, 0, tDpr, 0, 0);
 
-  buildTheaterItems(readArchiveList());
+  if (sizeChanged) {
+    layoutTheaterItems();
+  }
 }
 
 export function openTheater() {
@@ -493,7 +591,19 @@ export function openTheater() {
   overlayEl.classList.add('open');
   shootingStars = [];
   elapsedTime = 0;
-  resizeTheater();
+
+  buildPreparedConstellations(readArchiveList());
+
+  const rect = overlayEl.getBoundingClientRect();
+  tWidth = Math.round(rect.width || window.innerWidth);
+  tHeight = Math.round(rect.height || window.innerHeight);
+  tDpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvasEl.width = Math.round(tWidth * tDpr);
+  canvasEl.height = Math.round(tHeight * tDpr);
+  tCtx.setTransform(tDpr, 0, 0, tDpr, 0, 0);
+
+  layoutTheaterItems();
+
   lastTimeMs = performance.now();
   if (rafId) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(theaterLoop);
@@ -503,6 +613,10 @@ export function closeTheater() {
   if (!overlayEl) return;
   state.isTheaterOpen = false;
   overlayEl.classList.remove('open');
+  preparedConstellations = [];
+  theaterItems = [];
+  tWidth = 0;
+  tHeight = 0;
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = null;
