@@ -16,11 +16,10 @@ export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4.0;
 
 export const state = {
-  width: window.innerWidth,
-  height: window.innerHeight,
+  width: window.innerWidth || 1024,
+  height: window.innerHeight || 768,
   dpr: 1,
 
-  // 編集画面カメラ（ズーム・パン）
   viewZoom: 1,
   viewPanNx: 0,
   viewPanNy: 0,
@@ -49,15 +48,13 @@ export const state = {
   isPointerInside: false,
   downPos: { x: 0, y: 0 },
   prevPos: { x: 0, y: 0 },
-  pointerPos: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+  pointerPos: { x: (window.innerWidth || 1024) / 2, y: (window.innerHeight || 768) / 2 },
   didMove: false,
 
-  // 結線モード用
   selectedStar: null,
   toggledSameStarInDown: false,
   hoveredStar: null,
 
-  // 削除モード（タップ1本削除 / 長押し＋ドラッグ一時的線消しゴム）用
   erasePhase: 'idle', // 'idle' | 'pending' | 'eraser' | 'cancelled'
   longPressTimer: null,
   hitLineAtDown: null,
@@ -112,11 +109,15 @@ export const state = {
 };
 
 export function hexToRgba(hex, alpha) {
+  if (typeof hex !== 'string' || !hex.startsWith('#')) {
+    return `rgba(242, 246, 255, ${alpha})`;
+  }
   const clean = hex.replace('#', '');
   const full = clean.length === 3
     ? clean.split('').map(c => c + c).join('')
     : clean;
   const num = parseInt(full, 16);
+  if (!Number.isFinite(num)) return `rgba(242, 246, 255, ${alpha})`;
   const r = (num >> 16) & 255;
   const g = (num >> 8) & 255;
   const b = num & 255;
@@ -133,21 +134,21 @@ export function easeInOutCubic(t) {
 }
 
 export function getScale(w = state.width, h = state.height) {
-  return Math.min(w, h);
+  return Math.max(1, Math.min(w || 1, h || 1));
 }
 
-// 書き出し・固定ビュー用の純粋座標変換
 export function toScreen(nx, ny, w = state.width, h = state.height, s = getScale(w, h)) {
-  return { x: w / 2 + nx * s, y: h / 2 + ny * s };
+  const safeS = Math.max(1, s || 1);
+  return { x: w / 2 + nx * safeS, y: h / 2 + ny * safeS };
 }
 
 export function toNorm(sx, sy, w = state.width, h = state.height, s = getScale(w, h)) {
-  return { nx: (sx - w / 2) / s, ny: (sy - h / 2) / s };
+  const safeS = Math.max(1, s || 1);
+  return { nx: (sx - w / 2) / safeS, ny: (sy - h / 2) / safeS };
 }
 
-// 編集画面のズーム・パンを反映した座標変換
 export function viewToScreen(nx, ny, w = state.width, h = state.height, baseScale = getScale(w, h)) {
-  const s = baseScale * state.viewZoom;
+  const s = Math.max(1, (baseScale || 1) * (state.viewZoom || 1));
   return {
     x: w / 2 + (nx - state.viewPanNx) * s,
     y: h / 2 + (ny - state.viewPanNy) * s
@@ -155,7 +156,7 @@ export function viewToScreen(nx, ny, w = state.width, h = state.height, baseScal
 }
 
 export function screenToViewNorm(sx, sy, w = state.width, h = state.height, baseScale = getScale(w, h)) {
-  const s = baseScale * state.viewZoom;
+  const s = Math.max(1, (baseScale || 1) * (state.viewZoom || 1));
   return {
     nx: (sx - w / 2) / s + state.viewPanNx,
     ny: (sy - h / 2) / s + state.viewPanNy
@@ -170,28 +171,35 @@ export function resetViewCamera() {
 
 export function clampViewPan() {
   const limit = 0.85;
+  if (!Number.isFinite(state.viewPanNx)) state.viewPanNx = 0;
+  if (!Number.isFinite(state.viewPanNy)) state.viewPanNy = 0;
   state.viewPanNx = Math.max(-limit, Math.min(limit, state.viewPanNx));
   state.viewPanNy = Math.max(-limit, Math.min(limit, state.viewPanNy));
 }
 
 export function setZoomAroundScreenPoint(nextZoom, sx, sy) {
+  if (!Number.isFinite(nextZoom)) return;
   const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
   const baseScale = getScale();
+  if (!Number.isFinite(baseScale) || baseScale <= 0) return;
+
   const worldBefore = screenToViewNorm(sx, sy, state.width, state.height, baseScale);
   state.viewZoom = clamped;
-  const sAfter = baseScale * clamped;
+  const sAfter = Math.max(1, baseScale * clamped);
   state.viewPanNx = worldBefore.nx - (sx - state.width / 2) / sAfter;
   state.viewPanNy = worldBefore.ny - (sy - state.height / 2) / sAfter;
   clampViewPan();
 }
 
 export function calcCelestialCoord(nx, ny) {
-  const raRatio = Math.max(0, Math.min(0.999, (nx + 0.85) / 1.7));
+  const safeNx = Number.isFinite(nx) ? nx : 0;
+  const safeNy = Number.isFinite(ny) ? ny : 0;
+  const raRatio = Math.max(0, Math.min(0.999, (safeNx + 0.85) / 1.7));
   const raTotalMin = Math.floor(raRatio * 24 * 60);
   const raH = String(Math.floor(raTotalMin / 60)).padStart(2, '0');
   const raM = String(raTotalMin % 60).padStart(2, '0');
 
-  const decDegTotal = Math.max(-89, Math.min(89, Math.round(-ny * 90)));
+  const decDegTotal = Math.max(-89, Math.min(89, Math.round(-safeNy * 90)));
   const decSign = decDegTotal >= 0 ? '+' : '-';
   const decAbs = String(Math.abs(decDegTotal)).padStart(2, '0');
   return { ra: `${raH}h ${raM}m`, dec: `${decSign}${decAbs}° 00'` };
