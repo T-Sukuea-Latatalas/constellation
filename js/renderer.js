@@ -35,7 +35,7 @@ export function wrapLines(c, text, maxWidth, maxLines = 4) {
 export function drawCelestialGrid(c, w, h, scale, isExport = false) {
   if (!state.showGrid && !isExport) return;
 
-  const camScale = isExport ? scale : scale * state.viewZoom;
+  const camScale = Math.max(1, isExport ? scale : scale * (state.viewZoom || 1));
   const cx = isExport ? w / 2 : w / 2 - state.viewPanNx * camScale;
   const cy = isExport ? h / 2 : h / 2 - state.viewPanNy * camScale;
   const maxR = Math.hypot(w, h) * 0.9;
@@ -47,9 +47,12 @@ export function drawCelestialGrid(c, w, h, scale, isExport = false) {
 
     const rings = [0.2, 0.4, 0.65, 0.95];
     for (const rFactor of rings) {
-      c.beginPath();
-      c.arc(cx, cy, camScale * rFactor, 0, Math.PI * 2);
-      c.stroke();
+      const r = camScale * rFactor;
+      if (r > 0 && Number.isFinite(r)) {
+        c.beginPath();
+        c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.stroke();
+      }
     }
 
     for (let i = 0; i < 12; i++) {
@@ -80,10 +83,11 @@ export function drawCelestialGrid(c, w, h, scale, isExport = false) {
 }
 
 export function drawSingleStar(c, p, size, color, highlightColor = null, alpha = 1, pulseScale = 1) {
-  if (alpha <= 0.005) return;
+  if (alpha <= 0.005 || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+  const safeSize = Math.max(0.5, size || 2.3);
   c.save();
   c.globalAlpha *= alpha;
-  const haloR = size * 4.2 * pulseScale;
+  const haloR = Math.max(1, safeSize * 4.2 * pulseScale);
   const halo = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, haloR);
   halo.addColorStop(0, hexToRgba(color, 1));
   halo.addColorStop(0.18, hexToRgba(color, 0.42));
@@ -94,8 +98,8 @@ export function drawSingleStar(c, p, size, color, highlightColor = null, alpha =
   c.arc(p.x, p.y, haloR, 0, Math.PI * 2);
   c.fill();
 
-  if (size >= 4.5) {
-    const sp = size * 2.5 * pulseScale;
+  if (safeSize >= 4.5) {
+    const sp = safeSize * 2.5 * pulseScale;
     c.strokeStyle = hexToRgba(color, 0.34);
     c.lineWidth = 0.75;
     c.beginPath();
@@ -106,11 +110,11 @@ export function drawSingleStar(c, p, size, color, highlightColor = null, alpha =
 
   c.fillStyle = '#ffffff';
   c.beginPath();
-  c.arc(p.x, p.y, size * 0.52, 0, Math.PI * 2);
+  c.arc(p.x, p.y, safeSize * 0.52, 0, Math.PI * 2);
   c.fill();
 
   if (highlightColor) {
-    const r = size + 8;
+    const r = safeSize + 8;
     c.strokeStyle = highlightColor;
     c.lineWidth = 1;
     c.beginPath();
@@ -120,16 +124,12 @@ export function drawSingleStar(c, p, size, color, highlightColor = null, alpha =
   c.restore();
 }
 
-// 鑑賞アニメーションのスケジュール構築：
-// 1) 星：画面左側（X昇順）から現れる
-// 2) 結線：画面中心に最も近い星からBFSで外へ広がるように結ばれる
 function buildPlaybackSchedule() {
   const pb = state.playback;
-  const w = state.width || 1;
-  const h = state.height || 1;
-  const baseScale = Math.min(w, h);
+  const w = Math.max(1, state.width || 1);
+  const h = Math.max(1, state.height || 1);
+  const baseScale = Math.max(1, Math.min(w, h));
 
-  // 星を画面X座標の左→右（同値なら上→下）でソート
   const starScreenPos = new Map();
   for (const s of state.stars) {
     starScreenPos.set(s.id, viewToScreen(s.nx, s.ny, w, h, baseScale));
@@ -149,7 +149,6 @@ function buildPlaybackSchedule() {
   const tStarsEnd = tQuiet + Math.max(0, state.stars.length - 1) * pb.starDelay + pb.starFade;
   const tLinesStart = state.stars.length > 0 ? tStarsEnd + 160 : tQuiet;
 
-  // 画面中心に最も近い星からBFSで線を順序付け
   const cx = w / 2;
   const cy = h / 2;
   const distToCenter = id => {
@@ -242,11 +241,14 @@ export function getPlaybackMetrics(nowMs) {
 }
 
 export function renderToContext(c, w, h, scale, time, isExport = false) {
+  if (!c || w <= 0 || h <= 0) return;
+
   c.clearRect(0, 0, w, h);
 
+  const gradR = Math.max(10, Math.max(w, h) * 0.8);
   const bg = c.createRadialGradient(
     w * 0.5, h * 0.45, 0,
-    w * 0.5, h * 0.5, Math.max(w, h) * 0.8
+    w * 0.5, h * 0.5, gradR
   );
   bg.addColorStop(0, '#0c1220');
   bg.addColorStop(0.65, '#070a12');
@@ -722,7 +724,6 @@ export function getSupportedVideoMime(canvas) {
     return null;
   }
 
-  // SafariはネイティブMP4、Chrome/Firefox/Edgeは破損のないWebMを優先して選択
   const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
   const candidates = isSafari
     ? [
@@ -771,7 +772,6 @@ export function stopPlayback(completedNormally = false, callbacks = {}) {
 
   if (rs.recording && rs.recorder) {
     if (completedNormally) {
-      // 最終フレームを描画してエンコーダへ確実に渡してから停止する
       renderRecordingFrame();
       state.playback.active = false;
       if (!rs.stopTimer) {
@@ -814,7 +814,6 @@ export function startPlayback(canvas, withRecording = false, videoCapable = null
     if (onCaptionOpacityHide) onCaptionOpacityHide();
   } else if (videoCapable) {
     try {
-      // Retina超高解像度によるエンコーダ破損を防ぐため、長辺最大1280pxの偶数オフスクリーンCanvasで録画
       const maxEdge = 1280;
       const ratio = Math.min(1, maxEdge / Math.max(state.width, state.height, 1));
       const recW = Math.max(320, Math.round(state.width * ratio) & ~1);
@@ -834,7 +833,6 @@ export function startPlayback(canvas, withRecording = false, videoCapable = null
       rs.recording = true;
       rs.canceled = false;
 
-      // captureStream開始前に最初のフレームを描画しておく
       renderRecordingFrame();
 
       const stream = recCanvas.captureStream(30);
@@ -895,7 +893,6 @@ export function startPlayback(canvas, withRecording = false, videoCapable = null
         }
       };
 
-      // timeslice無しで開始し、完全なコンテナヘッダを含む単一動画ファイルとして書き出す
       mr.start();
     } catch (err) {
       console.warn('MediaRecorder start failed:', err);
