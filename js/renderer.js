@@ -2,10 +2,12 @@ import {
   state,
   GREEK_BAYER,
   EXPORT_PRESETS,
+  ERASER_RADIUS_PX,
   hexToRgba,
   easeOutCubic,
   easeInOutCubic,
   toScreen,
+  viewToScreen,
   calcCelestialCoord,
   isModalActive,
   getSortedStarsForBayer
@@ -32,9 +34,11 @@ export function wrapLines(c, text, maxWidth, maxLines = 4) {
 
 export function drawCelestialGrid(c, w, h, scale, isExport = false) {
   if (!state.showGrid && !isExport) return;
-  const cx = w / 2;
-  const cy = h / 2;
-  const maxR = Math.hypot(w, h) * 0.55;
+
+  const camScale = isExport ? scale : scale * state.viewZoom;
+  const cx = isExport ? w / 2 : w / 2 - state.viewPanNx * camScale;
+  const cy = isExport ? h / 2 : h / 2 - state.viewPanNy * camScale;
+  const maxR = Math.hypot(w, h) * 0.9;
 
   c.save();
   if (state.showGrid) {
@@ -44,14 +48,14 @@ export function drawCelestialGrid(c, w, h, scale, isExport = false) {
     const rings = [0.2, 0.4, 0.65, 0.95];
     for (const rFactor of rings) {
       c.beginPath();
-      c.arc(cx, cy, scale * rFactor, 0, Math.PI * 2);
+      c.arc(cx, cy, camScale * rFactor, 0, Math.PI * 2);
       c.stroke();
     }
 
     for (let i = 0; i < 12; i++) {
       const angle = (i * Math.PI) / 6;
       c.beginPath();
-      c.moveTo(cx + Math.cos(angle) * (scale * 0.08), cy + Math.sin(angle) * (scale * 0.08));
+      c.moveTo(cx + Math.cos(angle) * (camScale * 0.08), cy + Math.sin(angle) * (camScale * 0.08));
       c.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
       c.stroke();
     }
@@ -116,25 +120,124 @@ export function drawSingleStar(c, p, size, color, highlightColor = null, alpha =
   c.restore();
 }
 
-export function getPlaybackMetrics(nowMs) {
+// 鑑賞アニメーションのスケジュール構築：
+// 1) 星：画面左側（X昇順）から現れる
+// 2) 結線：画面中心に最も近い星からBFSで外へ広がるように結ばれる
+function buildPlaybackSchedule() {
   const pb = state.playback;
-  const elapsed = Math.max(0, nowMs - pb.startTime);
+  const w = state.width || 1;
+  const h = state.height || 1;
+  const baseScale = Math.min(w, h);
+
+  // 星を画面X座標の左→右（同値なら上→下）でソート
+  const starScreenPos = new Map();
+  for (const s of state.stars) {
+    starScreenPos.set(s.id, viewToScreen(s.nx, s.ny, w, h, baseScale));
+  }
+
+  const leftSortedStars = [...state.stars].sort((a, b) => {
+    const pa = starScreenPos.get(a.id);
+    const pbPos = starScreenPos.get(b.id);
+    if (Math.abs(pa.x - pbPos.x) > 0.5) return pa.x - pbPos.x;
+    return pa.y - pbPos.y;
+  });
+
+  const starOrderMap = new Map();
+  leftSortedStars.forEach((s, idx) => starOrderMap.set(s.id, idx));
+
   const tQuiet = 360;
   const tStarsEnd = tQuiet + Math.max(0, state.stars.length - 1) * pb.starDelay + pb.starFade;
   const tLinesStart = state.stars.length > 0 ? tStarsEnd + 160 : tQuiet;
-  const tLinesEnd = tLinesStart + state.lines.length * pb.lineDur;
-  const tCaptionStart = tLinesEnd + 180;
+
+  // 画面中心に最も近い星からBFSで線を順序付け
+  const cx = w / 2;
+  const cy = h / 2;
+  const distToCenter = id => {
+    const p = starScreenPos.get(id);
+    return p ? Math.hypot(p.x - cx, p.y - cy) : Infinity;
+  };
+
+  const adj = new Map();
+  for (const l of state.lines) {
+    if (!adj.has(l.from)) adj.set(l.from, []);
+    if (!adj.has(l.to)) adj.set(l.to, []);
+    adj.get(l.from).push(l.to);
+    adj.get(l.to).push(l.from);
+  }
+  for (const neighbors of adj.values()) {
+    neighbors.sort((idA, idB) => distToCenter(idA) - distToCenter(idB));
+  }
+
+  const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+  const processedEdges = new Set();
+  const visitedNodes = new Set();
+  const lineSchedule = [];
+
+  const connectedStarIds = [...adj.keys()].sort((a, b) => distToCenter(a) - distToCenter(b));
+  let componentBaseTime = tLinesStart;
+  const depthStep = pb.lineDur * 0.72;
+  const siblingStep = 65;
+
+  for (const startId of connectedStarIds) {
+    if (visitedNodes.has(startId)) continue;
+
+    const queue = [{ id: startId, depth: 0 }];
+    visitedNodes.add(startId);
+    let maxComponentEnd = componentBaseTime;
+
+    while (queue.length > 0) {
+      const { id: u, depth } = queue.shift();
+      const neighbors = adj.get(u) || [];
+      let siblingIdx = 0;
+
+      for (const v of neighbors) {
+        const key = edgeKey(u, v);
+        if (processedEdges.has(key)) continue;
+        processedEdges.add(key);
+
+        const startMs = componentBaseTime + depth * depthStep + siblingIdx * siblingStep;
+        const endMs = startMs + pb.lineDur;
+        if (endMs > maxComponentEnd) maxComponentEnd = endMs;
+
+        lineSchedule.push({
+          fromId: u,
+          toId: v,
+          startMs
+        });
+        siblingIdx++;
+
+        if (!visitedNodes.has(v)) {
+          visitedNodes.add(v);
+          queue.push({ id: v, depth: depth + 1 });
+        }
+      }
+    }
+
+    componentBaseTime = maxComponentEnd + 120;
+  }
+
+  const tLinesEnd = lineSchedule.reduce((mx, item) => Math.max(mx, item.startMs + pb.lineDur), tLinesStart);
+  const tCaptionStart = tLinesEnd + 200;
   const tCaptionEnd = tCaptionStart + pb.captionFade;
   const totalDur = tCaptionEnd + pb.holdEnd;
+
+  pb.starOrderMap = starOrderMap;
+  pb.lineSchedule = lineSchedule;
+  pb.tLinesStart = tLinesStart;
+  pb.tLinesEnd = tLinesEnd;
+  pb.tCaptionStart = tCaptionStart;
+  pb.totalDur = totalDur;
+}
+
+export function getPlaybackMetrics(nowMs) {
+  const pb = state.playback;
   return {
-    elapsed,
-    tQuiet,
-    tStarsEnd,
-    tLinesStart,
-    tLinesEnd,
-    tCaptionStart,
-    tCaptionEnd,
-    totalDur
+    elapsed: Math.max(0, nowMs - pb.startTime),
+    tQuiet: 360,
+    tLinesStart: pb.tLinesStart,
+    tLinesEnd: pb.tLinesEnd,
+    tCaptionStart: pb.tCaptionStart,
+    totalDur: pb.totalDur
   };
 }
 
@@ -165,9 +268,13 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
   c.globalAlpha = 1;
 
   const isPlaying = !isExport && state.playback.active;
-  const pb = isPlaying ? getPlaybackMetrics(performance.now()) : null;
+  const pb = state.playback;
+  const elapsed = isPlaying ? Math.max(0, performance.now() - pb.startTime) : 0;
 
   const starMap = new Map(state.stars.map(s => [s.id, s]));
+  const mapPoint = (nx, ny) => (isExport
+    ? toScreen(nx, ny, w, h, scale)
+    : viewToScreen(nx, ny, w, h, scale));
   const sizeMul = isExport ? Math.max(0.85, Math.min(1.4, scale / 900)) : 1;
 
   // 星座線
@@ -176,53 +283,82 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     c.setLineDash(isExport ? [6, 7] : [4, 5]);
   }
 
-  for (let i = 0; i < state.lines.length; i++) {
-    const l = state.lines[i];
-    const s1 = starMap.get(l.from);
-    const s2 = starMap.get(l.to);
-    if (!s1 || !s2) continue;
+  if (isPlaying) {
+    for (const item of pb.lineSchedule) {
+      const s1 = starMap.get(item.fromId);
+      const s2 = starMap.get(item.toId);
+      if (!s1 || !s2) continue;
 
-    let lineProgress = 1;
-    if (isPlaying) {
-      const lineStart = pb.tLinesStart + i * state.playback.lineDur;
-      lineProgress = easeInOutCubic((pb.elapsed - lineStart) / state.playback.lineDur);
+      const lineProgress = easeInOutCubic((elapsed - item.startMs) / pb.lineDur);
       if (lineProgress <= 0) continue;
+
+      const p1 = mapPoint(s1.nx, s1.ny);
+      const p2 = mapPoint(s2.nx, s2.ny);
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy);
+
+      const gap1 = s1.size * sizeMul + 6.5 * sizeMul;
+      const gap2 = s2.size * sizeMul + 6.5 * sizeMul;
+
+      if (dist > gap1 + gap2) {
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const startX = p1.x + ux * gap1;
+        const startY = p1.y + uy * gap1;
+        const endX = p2.x - ux * gap2;
+        const endY = p2.y - uy * gap2;
+        const curX = startX + (endX - startX) * lineProgress;
+        const curY = startY + (endY - startY) * lineProgress;
+
+        c.lineWidth = 1.15;
+        c.strokeStyle = 'rgba(220, 228, 242, 0.58)';
+        c.beginPath();
+        c.moveTo(startX, startY);
+        c.lineTo(curX, curY);
+        c.stroke();
+      }
     }
+  } else {
+    for (let i = 0; i < state.lines.length; i++) {
+      const l = state.lines[i];
+      const s1 = starMap.get(l.from);
+      const s2 = starMap.get(l.to);
+      if (!s1 || !s2) continue;
 
-    const p1 = toScreen(s1.nx, s1.ny, w, h, scale);
-    const p2 = toScreen(s2.nx, s2.ny, w, h, scale);
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const dist = Math.hypot(dx, dy);
+      const p1 = mapPoint(s1.nx, s1.ny);
+      const p2 = mapPoint(s2.nx, s2.ny);
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy);
 
-    const gap1 = s1.size * sizeMul + 6.5 * sizeMul;
-    const gap2 = s2.size * sizeMul + 6.5 * sizeMul;
+      const gap1 = s1.size * sizeMul + 6.5 * sizeMul;
+      const gap2 = s2.size * sizeMul + 6.5 * sizeMul;
 
-    if (dist > gap1 + gap2) {
-      const ux = dx / dist;
-      const uy = dy / dist;
-      const startX = p1.x + ux * gap1;
-      const startY = p1.y + uy * gap1;
-      const endX = p2.x - ux * gap2;
-      const endY = p2.y - uy * gap2;
-      const curX = startX + (endX - startX) * lineProgress;
-      const curY = startY + (endY - startY) * lineProgress;
+      if (dist > gap1 + gap2) {
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const startX = p1.x + ux * gap1;
+        const startY = p1.y + uy * gap1;
+        const endX = p2.x - ux * gap2;
+        const endY = p2.y - uy * gap2;
 
-      const isHoveredEraseLine = !isExport && !state.isViewMode && !isModalActive() &&
-        state.mode === 'erase' && !state.isPointerDown && state.hoveredLineIndex === i;
+        const isHoveredEraseLine = !isExport && !state.isViewMode && !isModalActive() &&
+          state.mode === 'erase' && !state.isPointerDown && state.hoveredLineIndex === i;
 
-      c.lineWidth = isHoveredEraseLine ? 2.1 : (isExport ? 1.45 : 1.15);
-      c.strokeStyle = isHoveredEraseLine ? 'rgba(217, 124, 124, 0.92)' : 'rgba(220, 228, 242, 0.58)';
+        c.lineWidth = isHoveredEraseLine ? 2.1 : (isExport ? 1.45 : 1.15);
+        c.strokeStyle = isHoveredEraseLine ? 'rgba(217, 124, 124, 0.92)' : 'rgba(220, 228, 242, 0.58)';
 
-      c.beginPath();
-      c.moveTo(startX, startY);
-      c.lineTo(curX, curY);
-      c.stroke();
+        c.beginPath();
+        c.moveTo(startX, startY);
+        c.lineTo(endX, endY);
+        c.stroke();
+      }
     }
   }
 
   if (!isExport && !state.isViewMode && !isModalActive() && state.mode === 'connect' && state.selectedStar && state.isPointerDown) {
-    const p1 = toScreen(state.selectedStar.nx, state.selectedStar.ny, w, h, scale);
+    const p1 = mapPoint(state.selectedStar.nx, state.selectedStar.ny);
     c.setLineDash([3, 4]);
     c.lineWidth = 1.15;
     c.strokeStyle = 'rgba(212, 180, 131, 0.72)';
@@ -263,13 +399,14 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
   // 恒星描画
   for (let i = 0; i < state.stars.length; i++) {
     const s = state.stars[i];
-    const p = toScreen(s.nx, s.ny, w, h, scale);
+    const p = mapPoint(s.nx, s.ny);
 
     let starAlpha = 1;
     let pulseScale = 1;
     if (isPlaying) {
-      const stStart = pb.tQuiet + i * state.playback.starDelay;
-      const raw = (pb.elapsed - stStart) / state.playback.starFade;
+      const orderIdx = pb.starOrderMap.has(s.id) ? pb.starOrderMap.get(s.id) : i;
+      const stStart = 360 + orderIdx * pb.starDelay;
+      const raw = (elapsed - stStart) / pb.starFade;
       if (raw <= 0) continue;
       const eased = easeOutCubic(raw);
       starAlpha = eased;
@@ -316,7 +453,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     }
   }
 
-  // 削除モード：長押しによる一時的消しゴム範囲表示（長押し成立中のみ表示し、離したら即消える）
+  // 削除モード：長押しによる一時的消しゴム範囲表示
   if (
     !isExport &&
     !state.isViewMode &&
@@ -331,7 +468,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     c.lineWidth = 1.2;
     c.setLineDash([4, 4]);
     c.beginPath();
-    c.arc(state.pointerPos.x, state.pointerPos.y, state.eraserRadius, 0, Math.PI * 2);
+    c.arc(state.pointerPos.x, state.pointerPos.y, ERASER_RADIUS_PX, 0, Math.PI * 2);
     c.fill();
     c.stroke();
     c.restore();
@@ -339,7 +476,7 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
 
   // 動画録画中のみCanvas内に銘板文字を焼き込む
   if (!isExport && state.recorderState.recording && isPlaying) {
-    const capAlpha = easeOutCubic((pb.elapsed - pb.tCaptionStart) / state.playback.captionFade);
+    const capAlpha = easeOutCubic((elapsed - pb.tCaptionStart) / pb.captionFade);
     if (capAlpha > 0.01) {
       const title = state.name.trim();
       const story = state.story.trim();
@@ -584,38 +721,92 @@ export function getSupportedVideoMime(canvas) {
   if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
     return null;
   }
-  const candidates = [
-    { mime: 'video/mp4;codecs=avc1', ext: 'mp4' },
-    { mime: 'video/mp4', ext: 'mp4' },
-    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
-    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
-    { mime: 'video/webm', ext: 'webm' }
-  ];
+
+  // SafariはネイティブMP4、Chrome/Firefox/Edgeは破損のないWebMを優先して選択
+  const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
+  const candidates = isSafari
+    ? [
+        { mime: 'video/mp4', ext: 'mp4' },
+        { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+        { mime: 'video/webm', ext: 'webm' }
+      ]
+    : [
+        { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+        { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+        { mime: 'video/webm', ext: 'webm' },
+        { mime: 'video/mp4', ext: 'mp4' }
+      ];
+
   for (const c of candidates) {
     if (MediaRecorder.isTypeSupported(c.mime)) return c;
   }
-  return { mime: '', ext: 'webm' };
+  return { mime: '', ext: isSafari ? 'mp4' : 'webm' };
+}
+
+export function renderRecordingFrame() {
+  const rs = state.recorderState;
+  if (!rs.recording || !rs.recCtx || !rs.recCanvas) return;
+  const recScale = Math.min(rs.recW, rs.recH);
+  renderToContext(rs.recCtx, rs.recW, rs.recH, recScale, state.frame, false);
+}
+
+function cleanupRecordingCanvas() {
+  const rs = state.recorderState;
+  if (rs.stopTimer) {
+    clearTimeout(rs.stopTimer);
+    rs.stopTimer = null;
+  }
+  if (rs.recCanvas) {
+    rs.recCanvas.width = 0;
+    rs.recCanvas.height = 0;
+    rs.recCanvas = null;
+    rs.recCtx = null;
+  }
 }
 
 export function stopPlayback(completedNormally = false, callbacks = {}) {
   const { onUpdateUI, onCaptionOpacityReset } = callbacks;
-  if (!state.playback.active && !state.recorderState.recording) return;
-  state.playback.active = false;
-  if (onCaptionOpacityReset) onCaptionOpacityReset();
+  const rs = state.recorderState;
+  if (!state.playback.active && !rs.recording) return;
 
-  if (state.recorderState.recording && state.recorderState.recorder) {
-    state.recorderState.canceled = !completedNormally;
-    if (state.recorderState.recorder.state !== 'inactive') {
-      state.recorderState.recorder.stop();
+  if (rs.recording && rs.recorder) {
+    if (completedNormally) {
+      // 最終フレームを描画してエンコーダへ確実に渡してから停止する
+      renderRecordingFrame();
+      state.playback.active = false;
+      if (!rs.stopTimer) {
+        rs.canceled = false;
+        rs.stopTimer = setTimeout(() => {
+          rs.stopTimer = null;
+          if (rs.recorder && rs.recorder.state !== 'inactive') {
+            rs.recorder.stop();
+          }
+        }, 160);
+      }
+      return;
     }
+
+    state.playback.active = false;
+    if (onCaptionOpacityReset) onCaptionOpacityReset();
+    rs.canceled = true;
+    if (rs.recorder.state !== 'inactive') {
+      rs.recorder.stop();
+    }
+  } else {
+    state.playback.active = false;
+    if (onCaptionOpacityReset) onCaptionOpacityReset();
   }
+
   if (onUpdateUI) onUpdateUI();
 }
 
 export function startPlayback(canvas, withRecording = false, videoCapable = null, callbacks = {}) {
   const { onUpdateUI, onCaptionOpacityHide, onCaptionOpacityReset } = callbacks;
-  if (state.playback.active) stopPlayback(false, callbacks);
+  if (state.playback.active || state.recorderState.recording) {
+    stopPlayback(false, callbacks);
+  }
 
+  buildPlaybackSchedule();
   state.playback.active = true;
   state.playback.startTime = performance.now();
 
@@ -623,51 +814,93 @@ export function startPlayback(canvas, withRecording = false, videoCapable = null
     if (onCaptionOpacityHide) onCaptionOpacityHide();
   } else if (videoCapable) {
     try {
-      const stream = canvas.captureStream(30);
-      const options = videoCapable.mime ? { mimeType: videoCapable.mime } : undefined;
-      const mr = new MediaRecorder(stream, options);
-      state.recorderState.chunks = [];
-      state.recorderState.mimeType = videoCapable.mime || mr.mimeType || 'video/webm';
-      state.recorderState.ext = videoCapable.ext;
-      state.recorderState.recorder = mr;
-      state.recorderState.recording = true;
-      state.recorderState.canceled = false;
+      // Retina超高解像度によるエンコーダ破損を防ぐため、長辺最大1280pxの偶数オフスクリーンCanvasで録画
+      const maxEdge = 1280;
+      const ratio = Math.min(1, maxEdge / Math.max(state.width, state.height, 1));
+      const recW = Math.max(320, Math.round(state.width * ratio) & ~1);
+      const recH = Math.max(240, Math.round(state.height * ratio) & ~1);
+
+      const recCanvas = document.createElement('canvas');
+      recCanvas.width = recW;
+      recCanvas.height = recH;
+      const recCtx = recCanvas.getContext('2d', { alpha: false });
+
+      const rs = state.recorderState;
+      rs.recCanvas = recCanvas;
+      rs.recCtx = recCtx;
+      rs.recW = recW;
+      rs.recH = recH;
+      rs.chunks = [];
+      rs.recording = true;
+      rs.canceled = false;
+
+      // captureStream開始前に最初のフレームを描画しておく
+      renderRecordingFrame();
+
+      const stream = recCanvas.captureStream(30);
+      let mr;
+      if (videoCapable.mime) {
+        try {
+          mr = new MediaRecorder(stream, {
+            mimeType: videoCapable.mime,
+            videoBitsPerSecond: 4000000
+          });
+        } catch (_) {
+          mr = new MediaRecorder(stream, { mimeType: videoCapable.mime });
+        }
+      } else {
+        mr = new MediaRecorder(stream);
+      }
+
+      const actualMime = mr.mimeType || videoCapable.mime || 'video/webm';
+      rs.mimeType = actualMime;
+      rs.ext = actualMime.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+      rs.recorder = mr;
 
       document.body.classList.add('recording-video');
 
       mr.ondataavailable = ev => {
-        if (ev.data && ev.data.size > 0) state.recorderState.chunks.push(ev.data);
+        if (ev.data && ev.data.size > 0) rs.chunks.push(ev.data);
       };
+
       mr.onstop = () => {
-        const wasCanceled = state.recorderState.canceled;
-        const chunks = state.recorderState.chunks;
-        const mime = state.recorderState.mimeType;
-        const ext = state.recorderState.ext;
-        state.recorderState.recording = false;
-        state.recorderState.recorder = null;
-        state.recorderState.chunks = [];
+        const wasCanceled = rs.canceled;
+        const chunks = rs.chunks;
+        const finalMime = mr.mimeType || rs.mimeType || 'video/webm';
+        const finalExt = finalMime.toLowerCase().includes('mp4') ? 'mp4' : rs.ext;
+
+        rs.recording = false;
+        rs.recorder = null;
+        rs.chunks = [];
+        cleanupRecordingCanvas();
+        stream.getTracks().forEach(t => t.stop());
+
         document.body.classList.remove('recording-video');
         if (onCaptionOpacityReset) onCaptionOpacityReset();
         if (onUpdateUI) onUpdateUI();
 
         if (!wasCanceled && chunks.length > 0) {
-          const blob = new Blob(chunks, { type: mime });
-          const url = URL.createObjectURL(blob);
-          const slug = (state.name.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
-          const a = document.createElement('a');
-          a.download = `${slug}.${ext}`;
-          a.href = url;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          const blob = new Blob(chunks, { type: finalMime });
+          if (blob.size > 0) {
+            const url = URL.createObjectURL(blob);
+            const slug = (state.name.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
+            const a = document.createElement('a');
+            a.download = `${slug}.${finalExt}`;
+            a.href = url;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+          }
         }
       };
 
-      mr.start(100);
+      // timeslice無しで開始し、完全なコンテナヘッダを含む単一動画ファイルとして書き出す
+      mr.start();
     } catch (err) {
       console.warn('MediaRecorder start failed:', err);
       state.recorderState.recording = false;
+      cleanupRecordingCanvas();
       document.body.classList.remove('recording-video');
     }
   }
