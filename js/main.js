@@ -1243,4 +1243,26 @@ window.addEventListener('resize', () => {
   if (state.isArchiveOpen) refreshArchiveOverlay();
   if (state.isTheaterOpen) resizeTheater();
 });
-window.add
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    resize();
+    if (state.isTheaterOpen) resizeTheater();
+  }, 150);
+});
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    resize();
+    if (state.isTheaterOpen) resizeTheater();
+  });
+}
+window.addEventListener('hashchange', () => {
+  applyHashLoadResult();
+});
+
+resize();
+updateArchiveBadge();
+state.pointerPos = { x: state.width / 2, y: state.height / 2 };
+if (!applyHashLoadResult()) {
+  initInitialChart();
+}
+loop();
