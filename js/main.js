@@ -3,6 +3,8 @@ import {
   LONG_PRESS_MS,
   DRAG_THRESHOLD_PX,
   ERASER_MOVE_THRESHOLD_PX,
+  MIN_ZOOM,
+  MAX_ZOOM,
   calcCelestialCoord,
   initBgStars,
   cloneState,
@@ -19,7 +21,10 @@ import {
   eraseLinesAlongStroke,
   easeOutCubic,
   getScale,
-  toNorm
+  screenToViewNorm,
+  resetViewCamera,
+  clampViewPan,
+  setZoomAroundScreenPoint
 } from './state.js';
 import {
   generateStarsFromSeed,
@@ -29,6 +34,7 @@ import {
 import {
   getPlaybackMetrics,
   renderToContext,
+  renderRecordingFrame,
   generatePlateBlob,
   getSupportedVideoMime,
   startPlayback,
@@ -63,7 +69,10 @@ const starCountEl = document.getElementById('starCount');
 const lineCountEl = document.getElementById('lineCount');
 const undoBtn = document.getElementById('undoBtn');
 const clearBtn = document.getElementById('clearBtn');
-const eraserOptionsBar = document.getElementById('eraserOptionsBar');
+
+const zoomOutBtn = document.getElementById('zoomOutBtn');
+const zoomResetBtn = document.getElementById('zoomResetBtn');
+const zoomInBtn = document.getElementById('zoomInBtn');
 
 const recordBtn = document.getElementById('recordBtn');
 const recordBackdrop = document.getElementById('recordBackdrop');
@@ -107,6 +116,12 @@ if (videoCapable) {
   recordVideoBtn.style.display = 'inline-flex';
 }
 
+// マルチタッチピンチズーム／パン管理
+const activeTouches = new Map(); // pointerId -> { x, y }
+let pinchSession = null; // { prevDist, prevMidX, prevMidY }
+let isPanningMouse = false;
+let panPrevPos = { x: 0, y: 0 };
+
 function dismissMarginNote() {
   if (state.marginNoteDismissed) return;
   state.marginNoteDismissed = true;
@@ -115,11 +130,18 @@ function dismissMarginNote() {
 
 function syncDockMetric() {
   const dockRect = dock.getBoundingClientRect();
-  const orbRect = scatterBtn.getBoundingClientRect();
   if (dockRect.height === 0) return;
-  const topEdge = Math.min(dockRect.top, orbRect.top || dockRect.top);
-  const offset = Math.max(0, state.height - topEdge) + 18;
+  const orbBottom = Math.max(0, state.height - dockRect.top) + 10;
+  document.documentElement.style.setProperty('--orb-bottom', `${orbBottom}px`);
+
+  const orbRect = scatterBtn.getBoundingClientRect();
+  const topBound = orbRect.height > 0 ? Math.min(dockRect.top, orbRect.top) : dockRect.top;
+  const offset = Math.max(0, state.height - topBound) + 16;
   document.documentElement.style.setProperty('--dock-offset', `${offset}px`);
+}
+
+function updateZoomUI() {
+  zoomResetBtn.textContent = `${Math.round(state.viewZoom * 100)}%`;
 }
 
 function resize() {
@@ -140,7 +162,7 @@ function resize() {
 }
 
 function updateTelemetry() {
-  const norm = toNorm(state.pointerPos.x, state.pointerPos.y);
+  const norm = screenToViewNorm(state.pointerPos.x, state.pointerPos.y);
   const coord = calcCelestialCoord(norm.nx, norm.ny);
   coordRA.textContent = coord.ra;
   coordDec.textContent = coord.dec;
@@ -185,19 +207,20 @@ function syncAllUiFromState() {
   setLineStyleValue(state.lineStyle);
   updateCaption();
   updateTelemetry();
+  updateZoomUI();
 }
 
 function updateArchiveBadge(count = readArchiveList().length) {
   archiveCountBadge.textContent = String(count);
 }
 
-function syncOptionBarEmphasis() {
-  eraserOptionsBar.classList.toggle('muted', state.mode !== 'erase');
-}
-
 function updateCursor(isTouch) {
   if (state.isViewMode || isTouch || isModalActive()) {
     canvas.style.cursor = 'default';
+    return;
+  }
+  if (isPanningMouse) {
+    canvas.style.cursor = 'grabbing';
     return;
   }
   if (state.mode === 'connect') {
@@ -218,7 +241,6 @@ function setMode(nextMode) {
   document.querySelectorAll('[data-mode]').forEach(b => {
     b.classList.toggle('active', b.dataset.mode === nextMode);
   });
-  syncOptionBarEmphasis();
   updateCursor(state.lastPointerType !== 'mouse');
 }
 
@@ -227,17 +249,92 @@ function clientToCanvas(clientX, clientY) {
   return { x: clientX - rect.left, y: clientY - rect.top };
 }
 
+function beginPinchFromTouches() {
+  clearTransientStates();
+  const pts = [...activeTouches.values()];
+  if (pts.length < 2) return;
+  const dx = pts[1].x - pts[0].x;
+  const dy = pts[1].y - pts[0].y;
+  pinchSession = {
+    prevDist: Math.max(10, Math.hypot(dx, dy)),
+    prevMidX: (pts[0].x + pts[1].x) / 2,
+    prevMidY: (pts[0].y + pts[1].y) / 2
+  };
+}
+
+// --- ズームコントロール ＆ ホイール ---
+zoomInBtn.addEventListener('click', () => {
+  if (state.isViewMode || isModalActive()) return;
+  dismissMarginNote();
+  setZoomAroundScreenPoint(state.viewZoom * 1.25, state.width / 2, state.height / 2);
+  updateZoomUI();
+  updateTelemetry();
+});
+
+zoomOutBtn.addEventListener('click', () => {
+  if (state.isViewMode || isModalActive()) return;
+  dismissMarginNote();
+  setZoomAroundScreenPoint(state.viewZoom / 1.25, state.width / 2, state.height / 2);
+  updateZoomUI();
+  updateTelemetry();
+});
+
+zoomResetBtn.addEventListener('click', () => {
+  if (state.isViewMode || isModalActive()) return;
+  dismissMarginNote();
+  resetViewCamera();
+  updateZoomUI();
+  updateTelemetry();
+});
+
+canvas.addEventListener('wheel', e => {
+  if (state.isViewMode || isModalActive()) return;
+  e.preventDefault();
+  dismissMarginNote();
+  const pos = clientToCanvas(e.clientX, e.clientY);
+  const factor = Math.exp(-e.deltaY * 0.0014);
+  const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, state.viewZoom * factor));
+  setZoomAroundScreenPoint(nextZoom, pos.x, pos.y);
+  updateZoomUI();
+  updateTelemetry();
+}, { passive: false });
+
 // --- Pointer Events ---
 canvas.addEventListener('pointerdown', e => {
   if (state.isViewMode || isModalActive()) return;
-  if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
+  const pos = clientToCanvas(e.clientX, e.clientY);
+
+  if (isTouch) {
+    e.preventDefault();
+    activeTouches.set(e.pointerId, pos);
+    if (activeTouches.size >= 2) {
+      // 2本指以上でピンチズーム＆パンに切り替え（進行中の作図・削除は即キャンセル）
+      beginPinchFromTouches();
+      updateCursor(true);
+      return;
+    }
+    if (pinchSession) return;
+  } else {
+    // マウス右/中ドラッグまたはAlt+左ドラッグでパン移動
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && e.altKey)) {
+      e.preventDefault();
+      isPanningMouse = true;
+      state.activePointerId = e.pointerId;
+      panPrevPos = { x: pos.x, y: pos.y };
+      clearTransientStates();
+      state.activePointerId = e.pointerId;
+      updateCursor(false);
+      return;
+    }
+    if (e.button !== 0) return;
+  }
+
   if (state.activePointerId !== null) return;
 
   e.preventDefault();
   dismissMarginNote();
-
-  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
-  const pos = clientToCanvas(e.clientX, e.clientY);
 
   state.activePointerId = e.pointerId;
   state.lastPointerType = e.pointerType || 'mouse';
@@ -270,7 +367,6 @@ canvas.addEventListener('pointerdown', e => {
       state.selectedStar = null;
     }
   } else if (state.mode === 'erase') {
-    // タップ対象となる最も近い線1本を記録（星そのものは消さない）
     state.erasePhase = 'pending';
     const hitIdx = findLineAt(pos.x, pos.y, lineHitThreshold);
     state.hitLineAtDown = hitIdx !== -1 ? { ...state.lines[hitIdx] } : null;
@@ -282,7 +378,7 @@ canvas.addEventListener('pointerdown', e => {
     const capturedPointerId = e.pointerId;
     state.longPressTimer = setTimeout(() => {
       state.longPressTimer = null;
-      if (!state.isPointerDown || state.activePointerId !== capturedPointerId) return;
+      if (!state.isPointerDown || state.activePointerId !== capturedPointerId || pinchSession) return;
       if (state.mode !== 'erase' || state.erasePhase !== 'pending' || state.isViewMode || isModalActive()) return;
 
       state.erasePhase = 'eraser';
@@ -306,15 +402,55 @@ window.addEventListener('pointermove', e => {
     return;
   }
 
-  if (e.pointerType !== 'mouse' && (!state.isPointerDown || e.pointerId !== state.activePointerId)) {
+  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
+  const pos = clientToCanvas(e.clientX, e.clientY);
+
+  if (isTouch && activeTouches.has(e.pointerId)) {
+    activeTouches.set(e.pointerId, pos);
+    if (pinchSession && activeTouches.size >= 2) {
+      const pts = [...activeTouches.values()];
+      const dx = pts[1].x - pts[0].x;
+      const dy = pts[1].y - pts[0].y;
+      const curDist = Math.max(10, Math.hypot(dx, dy));
+      const curMidX = (pts[0].x + pts[1].x) / 2;
+      const curMidY = (pts[0].y + pts[1].y) / 2;
+
+      const s = getScale() * state.viewZoom;
+      state.viewPanNx -= (curMidX - pinchSession.prevMidX) / s;
+      state.viewPanNy -= (curMidY - pinchSession.prevMidY) / s;
+      clampViewPan();
+
+      const nextZoom = state.viewZoom * (curDist / pinchSession.prevDist);
+      setZoomAroundScreenPoint(nextZoom, curMidX, curMidY);
+
+      pinchSession.prevDist = curDist;
+      pinchSession.prevMidX = curMidX;
+      pinchSession.prevMidY = curMidY;
+      updateZoomUI();
+      updateTelemetry();
+      return;
+    }
+    if (pinchSession) return;
+  }
+
+  if (isPanningMouse && e.pointerId === state.activePointerId) {
+    const s = getScale() * state.viewZoom;
+    state.viewPanNx -= (pos.x - panPrevPos.x) / s;
+    state.viewPanNy -= (pos.y - panPrevPos.y) / s;
+    clampViewPan();
+    panPrevPos = { x: pos.x, y: pos.y };
+    updateTelemetry();
+    updateCursor(false);
+    return;
+  }
+
+  if (isTouch && (!state.isPointerDown || e.pointerId !== state.activePointerId)) {
     return;
   }
   if (state.isPointerDown && e.pointerId !== state.activePointerId) {
     return;
   }
 
-  const pos = clientToCanvas(e.clientX, e.clientY);
-  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
   state.lastPointerType = e.pointerType || 'mouse';
 
   if (state.isPointerDown && Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y) > DRAG_THRESHOLD_PX) {
@@ -350,7 +486,6 @@ window.addEventListener('pointermove', e => {
     if (state.erasePhase === 'pending') {
       const movedFromDown = Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y);
       if (movedFromDown >= DRAG_THRESHOLD_PX) {
-        // 長押し成立前にドラッグされた場合は誤削除防止のためキャンセル扱い
         clearLongPressTimer();
         state.erasePhase = 'cancelled';
         state.hitLineAtDown = null;
@@ -379,11 +514,31 @@ window.addEventListener('pointermove', e => {
 });
 
 function finishPointer(e, isCancel) {
+  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
+
+  if (isTouch) {
+    activeTouches.delete(e.pointerId);
+    if (pinchSession) {
+      if (activeTouches.size >= 2) {
+        beginPinchFromTouches();
+      } else if (activeTouches.size === 0) {
+        pinchSession = null;
+      }
+      return;
+    }
+  }
+
+  if (isPanningMouse && e.pointerId === state.activePointerId) {
+    isPanningMouse = false;
+    state.activePointerId = null;
+    updateCursor(false);
+    return;
+  }
+
   if (!state.isPointerDown || e.pointerId !== state.activePointerId) return;
 
   clearLongPressTimer();
 
-  const isTouch = (e.pointerType || 'mouse') !== 'mouse';
   const pos = clientToCanvas(e.clientX, e.clientY);
   state.pointerPos = { x: pos.x, y: pos.y };
 
@@ -421,12 +576,10 @@ function finishPointer(e, isCancel) {
       }
     } else if (curMode === 'erase') {
       if (ePhase === 'pending') {
-        // タップ：ヒットした線1本だけを削除（星は残す）
         if (downLineHit && deleteSingleLinePair(downLineHit.from, downLineHit.to)) {
           updateTelemetry();
         }
       } else if (ePhase === 'eraser') {
-        // 長押し＋ドラッグ：実際に動かして線が消えた時のみ1ストロークとして履歴保存
         if (didEraserMove && didEraserDelete && eraserSnap) {
           pushSnapshot(eraserSnap);
           updateTelemetry();
@@ -457,12 +610,18 @@ function finishPointer(e, isCancel) {
 window.addEventListener('pointerup', e => finishPointer(e, false));
 window.addEventListener('pointercancel', e => finishPointer(e, true));
 window.addEventListener('blur', () => {
+  activeTouches.clear();
+  pinchSession = null;
+  isPanningMouse = false;
   clearTransientStates();
   state.isPointerInside = false;
   updateCursor(state.lastPointerType !== 'mouse');
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    activeTouches.clear();
+    pinchSession = null;
+    isPanningMouse = false;
     clearTransientStates();
     state.isPointerInside = false;
   }
@@ -620,16 +779,6 @@ document.querySelectorAll('[data-mode]').forEach(btn => {
   });
 });
 
-document.querySelectorAll('#eraserGroup .eraser-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    dismissMarginNote();
-    document.querySelectorAll('#eraserGroup .eraser-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    state.eraserRadius = parseFloat(btn.dataset.radius);
-  });
-});
-
-// 製図の記録ポップオーバー（ツールバーの「記録」ボタン／銘板タップ）
 function openRecordPopover(focusTitle = false) {
   if (state.isViewMode) return;
   dismissMarginNote();
@@ -993,6 +1142,10 @@ window.addEventListener('keydown', e => {
     setMode('erase');
   } else if (e.key.toLowerCase() === 'h') {
     toggleViewMode(true);
+  } else if (e.key === '0') {
+    resetViewCamera();
+    updateZoomUI();
+    updateTelemetry();
   } else if (e.key === 'Escape') {
     clearTransientStates();
     updateCursor(state.lastPointerType !== 'mouse');
@@ -1005,6 +1158,7 @@ function initInitialChart() {
   state.lines = [];
   state.nextId = 1;
   state.currentSavedId = null;
+  resetViewCamera();
 
   const initialStars = [
     { nx: -0.22, ny: -0.05, size: 3.6, color: '#9ec5ff' },
@@ -1063,6 +1217,9 @@ function loop() {
     }
 
     renderToContext(ctx, state.width, state.height, getScale(), state.frame, false);
+    if (state.recorderState.recording) {
+      renderRecordingFrame();
+    }
   }
 
   requestAnimationFrame(loop);
@@ -1103,5 +1260,4 @@ state.pointerPos = { x: state.width / 2, y: state.height / 2 };
 if (!applyHashLoadResult()) {
   initInitialChart();
 }
-syncOptionBarEmphasis();
 loop();
