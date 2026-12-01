@@ -4,7 +4,8 @@ import {
   COLOR_VALUES,
   clearUrlHash,
   saveHistory,
-  clearTransientStates
+  clearTransientStates,
+  resetViewCamera
 } from './state.js';
 
 export function fnv1aBytes(str) {
@@ -134,6 +135,7 @@ export function generateStarsFromSeed(seedString) {
   state.isolatedGuideMode = 'challenge';
   state.name = '';
   state.story = '';
+  resetViewCamera();
   clearTransientStates();
   return true;
 }
@@ -208,14 +210,11 @@ export function loadFromUrlHash() {
     state.story = typeof data.s === 'string' ? data.s : '';
     state.showGrid = data.g !== 0;
     state.lineStyle = data.ls === 1 ? 'dashed' : 'solid';
+    resetViewCamera();
     clearTransientStates();
 
     const openAsView = !isChallenge && state.lines.length > 0;
-    if (openAsView) {
-      state.isolatedGuideMode = 'none';
-    } else {
-      state.isolatedGuideMode = 'challenge';
-    }
+    state.isolatedGuideMode = openAsView ? 'none' : 'challenge';
     return { loaded: true, isChallenge: !openAsView };
   } catch (err) {
     console.warn('Invalid URL hash ignored:', err);
