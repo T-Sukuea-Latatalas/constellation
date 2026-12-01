@@ -116,9 +116,8 @@ if (videoCapable) {
   recordVideoBtn.style.display = 'inline-flex';
 }
 
-// マルチタッチピンチズーム／パン管理
-const activeTouches = new Map(); // pointerId -> { x, y }
-let pinchSession = null; // { prevDist, prevMidX, prevMidY }
+const activeTouches = new Map();
+let pinchSession = null;
 let isPanningMouse = false;
 let panPrevPos = { x: 0, y: 0 };
 
@@ -141,17 +140,19 @@ function syncDockMetric() {
 }
 
 function updateZoomUI() {
-  zoomResetBtn.textContent = `${Math.round(state.viewZoom * 100)}%`;
+  zoomResetBtn.textContent = `${Math.round((state.viewZoom || 1) * 100)}%`;
 }
 
 function resize() {
   if (state.isEditingText || state.recorderState.recording) return;
   const rect = canvas.getBoundingClientRect();
-  state.width = rect.width || window.innerWidth;
-  state.height = rect.height || window.innerHeight;
+  const fallbackW = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const fallbackH = window.innerHeight || document.documentElement.clientHeight || 768;
+  state.width = Math.max(1, rect.width || fallbackW);
+  state.height = Math.max(1, rect.height || fallbackH);
   state.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  canvas.width = Math.round(state.width * state.dpr) & ~1;
-  canvas.height = Math.round(state.height * state.dpr) & ~1;
+  canvas.width = Math.max(2, Math.round(state.width * state.dpr) & ~1);
+  canvas.height = Math.max(2, Math.round(state.height * state.dpr) & ~1);
   ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
 
   if (state.bgStars.length === 0) {
@@ -310,18 +311,15 @@ canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
     activeTouches.set(e.pointerId, pos);
     if (activeTouches.size >= 2) {
-      // 2本指以上でピンチズーム＆パンに切り替え（進行中の作図・削除は即キャンセル）
       beginPinchFromTouches();
       updateCursor(true);
       return;
     }
     if (pinchSession) return;
   } else {
-    // マウス右/中ドラッグまたはAlt+左ドラッグでパン移動
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.altKey)) {
       e.preventDefault();
       isPanningMouse = true;
-      state.activePointerId = e.pointerId;
       panPrevPos = { x: pos.x, y: pos.y };
       clearTransientStates();
       state.activePointerId = e.pointerId;
@@ -415,7 +413,7 @@ window.addEventListener('pointermove', e => {
       const curMidX = (pts[0].x + pts[1].x) / 2;
       const curMidY = (pts[0].y + pts[1].y) / 2;
 
-      const s = getScale() * state.viewZoom;
+      const s = Math.max(1, getScale() * state.viewZoom);
       state.viewPanNx -= (curMidX - pinchSession.prevMidX) / s;
       state.viewPanNy -= (curMidY - pinchSession.prevMidY) / s;
       clampViewPan();
@@ -434,7 +432,7 @@ window.addEventListener('pointermove', e => {
   }
 
   if (isPanningMouse && e.pointerId === state.activePointerId) {
-    const s = getScale() * state.viewZoom;
+    const s = Math.max(1, getScale() * state.viewZoom);
     state.viewPanNx -= (pos.x - panPrevPos.x) / s;
     state.viewPanNy -= (pos.y - panPrevPos.y) / s;
     clampViewPan();
@@ -1205,6 +1203,13 @@ function loop() {
   state.frame++;
 
   if (!state.isArchiveOpen && !state.isTheaterOpen) {
+    if (state.width <= 0 || state.height <= 0 || canvas.width <= 0 || canvas.height <= 0) {
+      resize();
+    }
+    if (state.bgStars.length === 0) {
+      initBgStars();
+    }
+
     if (state.playback.active) {
       const pb = getPlaybackMetrics(performance.now());
       if (!state.recorderState.recording) {
@@ -1238,26 +1243,4 @@ window.addEventListener('resize', () => {
   if (state.isArchiveOpen) refreshArchiveOverlay();
   if (state.isTheaterOpen) resizeTheater();
 });
-window.addEventListener('orientationchange', () => {
-  setTimeout(() => {
-    resize();
-    if (state.isTheaterOpen) resizeTheater();
-  }, 150);
-});
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', () => {
-    resize();
-    if (state.isTheaterOpen) resizeTheater();
-  });
-}
-window.addEventListener('hashchange', () => {
-  applyHashLoadResult();
-});
-
-resize();
-updateArchiveBadge();
-state.pointerPos = { x: state.width / 2, y: state.height / 2 };
-if (!applyHashLoadResult()) {
-  initInitialChart();
-}
-loop();
+window.add
