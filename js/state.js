@@ -11,14 +11,21 @@ export const EXPORT_PRESETS = {
 export const LONG_PRESS_MS = 420;
 export const DRAG_THRESHOLD_PX = 10;
 export const ERASER_MOVE_THRESHOLD_PX = 4;
+export const ERASER_RADIUS_PX = 22;
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 4.0;
 
 export const state = {
   width: window.innerWidth,
   height: window.innerHeight,
   dpr: 1,
 
+  // 編集画面カメラ（ズーム・パン）
+  viewZoom: 1,
+  viewPanNx: 0,
+  viewPanNy: 0,
+
   mode: 'connect', // 'connect' | 'erase'
-  eraserRadius: 22,
   showGrid: true,
   lineStyle: 'solid',
   exportRatio: '4:3',
@@ -53,7 +60,7 @@ export const state = {
   // 削除モード（タップ1本削除 / 長押し＋ドラッグ一時的線消しゴム）用
   erasePhase: 'idle', // 'idle' | 'pending' | 'eraser' | 'cancelled'
   longPressTimer: null,
-  hitLineAtDown: null, // { from, to } | null
+  hitLineAtDown: null,
   hoveredLineIndex: -1,
   eraserStartPos: { x: 0, y: 0 },
   eraseSnapshot: null,
@@ -78,14 +85,25 @@ export const state = {
     startTime: 0,
     starDelay: 150,
     starFade: 360,
-    lineDur: 320,
+    lineDur: 340,
     captionFade: 750,
-    holdEnd: 1350
+    holdEnd: 1350,
+    starOrderMap: new Map(),
+    lineSchedule: [],
+    tLinesStart: 360,
+    tLinesEnd: 360,
+    tCaptionStart: 540,
+    totalDur: 2600
   },
 
   recorderState: {
     recording: false,
     recorder: null,
+    recCanvas: null,
+    recCtx: null,
+    recW: 0,
+    recH: 0,
+    stopTimer: null,
     chunks: [],
     mimeType: '',
     ext: 'webm',
@@ -118,12 +136,53 @@ export function getScale(w = state.width, h = state.height) {
   return Math.min(w, h);
 }
 
+// 書き出し・固定ビュー用の純粋座標変換
 export function toScreen(nx, ny, w = state.width, h = state.height, s = getScale(w, h)) {
   return { x: w / 2 + nx * s, y: h / 2 + ny * s };
 }
 
 export function toNorm(sx, sy, w = state.width, h = state.height, s = getScale(w, h)) {
   return { nx: (sx - w / 2) / s, ny: (sy - h / 2) / s };
+}
+
+// 編集画面のズーム・パンを反映した座標変換
+export function viewToScreen(nx, ny, w = state.width, h = state.height, baseScale = getScale(w, h)) {
+  const s = baseScale * state.viewZoom;
+  return {
+    x: w / 2 + (nx - state.viewPanNx) * s,
+    y: h / 2 + (ny - state.viewPanNy) * s
+  };
+}
+
+export function screenToViewNorm(sx, sy, w = state.width, h = state.height, baseScale = getScale(w, h)) {
+  const s = baseScale * state.viewZoom;
+  return {
+    nx: (sx - w / 2) / s + state.viewPanNx,
+    ny: (sy - h / 2) / s + state.viewPanNy
+  };
+}
+
+export function resetViewCamera() {
+  state.viewZoom = 1;
+  state.viewPanNx = 0;
+  state.viewPanNy = 0;
+}
+
+export function clampViewPan() {
+  const limit = 0.85;
+  state.viewPanNx = Math.max(-limit, Math.min(limit, state.viewPanNx));
+  state.viewPanNy = Math.max(-limit, Math.min(limit, state.viewPanNy));
+}
+
+export function setZoomAroundScreenPoint(nextZoom, sx, sy) {
+  const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+  const baseScale = getScale();
+  const worldBefore = screenToViewNorm(sx, sy, state.width, state.height, baseScale);
+  state.viewZoom = clamped;
+  const sAfter = baseScale * clamped;
+  state.viewPanNx = worldBefore.nx - (sx - state.width / 2) / sAfter;
+  state.viewPanNy = worldBefore.ny - (sy - state.height / 2) / sAfter;
+  clampViewPan();
 }
 
 export function calcCelestialCoord(nx, ny) {
@@ -233,7 +292,7 @@ export function findStarAt(sx, sy, threshold = 24) {
   let hit = null;
   let minD = threshold;
   for (const s of state.stars) {
-    const p = toScreen(s.nx, s.ny);
+    const p = viewToScreen(s.nx, s.ny);
     const d = Math.hypot(p.x - sx, p.y - sy);
     if (d < minD) {
       minD = d;
@@ -275,8 +334,8 @@ export function findLineAt(sx, sy, threshold = 15) {
     const s1 = starMap.get(state.lines[i].from);
     const s2 = starMap.get(state.lines[i].to);
     if (!s1 || !s2) continue;
-    const p1 = toScreen(s1.nx, s1.ny);
-    const p2 = toScreen(s2.nx, s2.ny);
+    const p1 = viewToScreen(s1.nx, s1.ny);
+    const p2 = viewToScreen(s2.nx, s2.ny);
     const d = distToSegment(sx, sy, p1.x, p1.y, p2.x, p2.y);
     if (d < minDist) {
       minDist = d;
@@ -325,7 +384,6 @@ export function connectStars(s1, s2) {
   return true;
 }
 
-// タップした結線1本だけを削除（星は残す・1回のUndo単位）
 export function deleteSingleLinePair(fromId, toId) {
   const idx = state.lines.findIndex(
     l => (l.from === fromId && l.to === toId) || (l.from === toId && l.to === fromId)
@@ -336,7 +394,6 @@ export function deleteSingleLinePair(fromId, toId) {
   return true;
 }
 
-// 長押しドラッグ経路上の結線だけを連続削除（星は残す・履歴確定はpointerup時）
 export function eraseLinesAlongStroke(fromPos, toPos) {
   const starMap = new Map(state.stars.map(s => [s.id, s]));
   const remainingLines = [];
@@ -349,10 +406,10 @@ export function eraseLinesAlongStroke(fromPos, toPos) {
       changed = true;
       continue;
     }
-    const p1 = toScreen(s1.nx, s1.ny);
-    const p2 = toScreen(s2.nx, s2.ny);
+    const p1 = viewToScreen(s1.nx, s1.ny);
+    const p2 = viewToScreen(s2.nx, s2.ny);
     const d = segmentToSegmentDist(fromPos, toPos, p1, p2);
-    if (d <= state.eraserRadius) {
+    if (d <= ERASER_RADIUS_PX) {
       changed = true;
     } else {
       remainingLines.push(l);
