@@ -12,7 +12,8 @@
   --text-primary: #eceff4;
   --text-secondary: #8a93a6;
   --text-muted: #525a6b;
-  --dock-offset: 92px;
+  --orb-bottom: 66px;
+  --dock-offset: 128px;
   --font-serif: 'Shippori Mincho', serif;
   --font-sans: 'Noto Sans JP', sans-serif;
   --font-mono: 'IBM Plex Mono', monospace;
@@ -114,6 +115,51 @@ body.view-mode canvas#skyCanvas {
   font-size: 11px;
   letter-spacing: 0.14em;
   color: var(--text-secondary);
+}
+
+/* 右上：編集画面ズームコントロール */
+.zoom-controls {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 1px;
+}
+
+.zoom-btn,
+.zoom-reset-btn {
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  height: 28px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.zoom-btn {
+  width: 28px;
+  padding: 0;
+}
+
+.zoom-reset-btn {
+  padding: 0 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  min-width: 44px;
+}
+
+.zoom-btn:hover,
+.zoom-reset-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
 }
 
 /* ハンバーガーメニュー ドロップダウン */
@@ -322,84 +368,70 @@ input[type="text"]:focus, textarea:focus {
   color: var(--brass);
 }
 
-/* 下部ドック（中央の星喚丸ボタンから左右に広がる構成） */
-.dock {
+/* ツールバーから分離して画面横中央に配置する「星喚」丸ボタン */
+.cipher-orb-btn {
   position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom));
+  bottom: var(--orb-bottom);
   left: 50%;
   transform: translateX(-50%);
-  z-index: 12;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 5px 10px;
-  width: max-content;
-  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
-}
-
-.dock-side {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.dock-left {
-  justify-content: flex-end;
-}
-
-.dock-right {
-  justify-content: flex-start;
-}
-
-.dock-center {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin: -11px 4px;
-}
-
-.cipher-orb-btn {
-  width: 50px;
-  height: 50px;
+  z-index: 13;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   padding: 0;
-  border: 1px solid rgba(212, 180, 131, 0.56);
-  background: radial-gradient(circle at 50% 35%, rgba(212, 180, 131, 0.24), rgba(12, 16, 28, 0.96));
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72), inset 0 0 12px rgba(212, 180, 131, 0.14);
-  color: var(--brass);
+  border: 1px solid rgba(236, 214, 176, 0.72);
+  background: var(--brass);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.72), 0 0 18px rgba(212, 180, 131, 0.25);
+  color: var(--bg-void);
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, opacity 0.28s ease, bottom 0.28s ease;
 }
 
-.cipher-orb-btn svg.icon {
-  width: 15px;
-  height: 15px;
+.cipher-orb-btn svg.orb-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--bg-void);
 }
 
 .cipher-orb-btn span {
   font-family: var(--font-serif);
-  font-size: 9.5px;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.08em;
   line-height: 1;
+  color: var(--bg-void);
 }
 
 .cipher-orb-btn:hover {
-  transform: scale(1.06);
-  border-color: var(--brass);
-  background: radial-gradient(circle at 50% 35%, rgba(212, 180, 131, 0.34), rgba(16, 21, 36, 0.98));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8), 0 0 16px rgba(212, 180, 131, 0.22);
+  transform: translateX(-50%) scale(1.06);
+  filter: brightness(1.08);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.8), 0 0 22px rgba(212, 180, 131, 0.38);
 }
 
 .cipher-orb-btn:active {
-  transform: scale(0.97);
+  transform: translateX(-50%) scale(0.96);
+}
+
+/* 下部ドック（星喚ボタンの下に配置される操作バー） */
+.dock {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
+  padding: 5px 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
 
 .dock-group {
@@ -471,54 +503,6 @@ input[type="text"]:focus, textarea:focus {
   pointer-events: none;
 }
 
-.option-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  transition: opacity 0.2s ease;
-}
-
-.option-bar.muted {
-  opacity: 0.42;
-}
-
-.eraser-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.eraser-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  color: var(--text-secondary);
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.eraser-btn:hover {
-  color: var(--text-primary);
-  background: var(--surface-hover);
-}
-
-.eraser-btn.active {
-  color: var(--danger);
-  border-color: rgba(217, 124, 124, 0.4);
-  background: var(--danger-dim);
-}
-
-.eraser-circle {
-  border-radius: 50%;
-  border: 1.3px solid currentColor;
-  display: block;
-}
-
 /* 夜空のタイトル銘板（通常編集時はタップ可能） */
 .plate-caption {
   position: fixed;
@@ -566,12 +550,14 @@ input[type="text"]:focus, textarea:focus {
 }
 
 body.editing-text .dock,
+body.editing-text .cipher-orb-btn,
 body.editing-text .plate-caption {
   opacity: 0;
   pointer-events: none;
 }
 
 body.view-mode .chrome:not(.view-controls),
+body.view-mode .cipher-orb-btn,
 body.view-mode .top-left-bar,
 body.view-mode .telemetry,
 body.view-mode .margin-note {
@@ -1147,18 +1133,11 @@ svg.icon {
 
 @media (max-width: 1024px) {
   .telemetry { display: none; }
-}
-
-@media (max-width: 780px) {
-  .dock {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 6px;
-    padding: 6px 8px;
-    width: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
-  }
   .dock-sep { display: none; }
-  .dock-center { margin: -6px 2px; }
+  .dock {
+    gap: 3px 6px;
+    padding: 5px 7px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -1174,8 +1153,8 @@ svg.icon {
     font-size: 11.5px;
   }
   .cipher-orb-btn {
-    width: 46px;
-    height: 46px;
+    width: 48px;
+    height: 48px;
   }
   .modal-actions-grid {
     grid-template-columns: 1fr;
