@@ -5,6 +5,7 @@ import {
   COLOR_VALUES,
   clearUrlHash,
   clearTransientStates,
+  resetViewCamera,
   formatArchiveDate
 } from './state.js';
 import { decodeRecordStarsAndLines } from './cipher.js';
@@ -87,6 +88,7 @@ export function loadArchiveRecord(record) {
   state.story = typeof record.story === 'string' ? record.story : '';
   state.showGrid = record.showGrid !== false;
   state.lineStyle = record.lineStyle === 'dashed' ? 'dashed' : 'solid';
+  resetViewCamera();
   clearTransientStates();
 }
 
