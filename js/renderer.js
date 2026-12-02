@@ -2,6 +2,7 @@ import {
   state,
   GREEK_BAYER,
   EXPORT_PRESETS,
+  VIDEO_EXPORT_PRESETS,
   ERASER_RADIUS_PX,
   hexToRgba,
   easeOutCubic,
@@ -13,6 +14,11 @@ import {
   getSortedStarsForBayer
 } from './state.js';
 import { decodeRecordStarsAndLines } from './cipher.js';
+import {
+  findSupportedH264Config,
+  getSupportedMp4RecorderMime,
+  createMp4FromCanvasFrames
+} from './mp4.js';
 
 export function wrapLines(c, text, maxWidth, maxLines = 4) {
   const result = [];
@@ -32,12 +38,13 @@ export function wrapLines(c, text, maxWidth, maxLines = 4) {
   return result.filter((_, idx, arr) => idx < maxLines && (arr[idx] !== '' || arr.length === 1));
 }
 
-export function drawCelestialGrid(c, w, h, scale, isExport = false) {
+export function drawCelestialGrid(c, w, h, scale, isExport = false, ignoreCamera = false) {
   if (!state.showGrid && !isExport) return;
 
-  const camScale = Math.max(1, isExport ? scale : scale * (state.viewZoom || 1));
-  const cx = isExport ? w / 2 : w / 2 - state.viewPanNx * camScale;
-  const cy = isExport ? h / 2 : h / 2 - state.viewPanNy * camScale;
+  const useFixedCenter = isExport || ignoreCamera;
+  const camScale = Math.max(1, useFixedCenter ? scale : scale * (state.viewZoom || 1));
+  const cx = useFixedCenter ? w / 2 : w / 2 - state.viewPanNx * camScale;
+  const cy = useFixedCenter ? h / 2 : h / 2 - state.viewPanNy * camScale;
   const maxR = Math.hypot(w, h) * 0.9;
 
   c.save();
@@ -124,15 +131,11 @@ export function drawSingleStar(c, p, size, color, highlightColor = null, alpha =
   c.restore();
 }
 
-function buildPlaybackSchedule() {
+function computeScheduleForViewport(w, h, mapPointFn) {
   const pb = state.playback;
-  const w = Math.max(1, state.width || 1);
-  const h = Math.max(1, state.height || 1);
-  const baseScale = Math.max(1, Math.min(w, h));
-
   const starScreenPos = new Map();
   for (const s of state.stars) {
-    starScreenPos.set(s.id, viewToScreen(s.nx, s.ny, w, h, baseScale));
+    starScreenPos.set(s.id, mapPointFn(s.nx, s.ny));
   }
 
   const leftSortedStars = [...state.stars].sort((a, b) => {
@@ -220,12 +223,29 @@ function buildPlaybackSchedule() {
   const tCaptionEnd = tCaptionStart + pb.captionFade;
   const totalDur = tCaptionEnd + pb.holdEnd;
 
-  pb.starOrderMap = starOrderMap;
-  pb.lineSchedule = lineSchedule;
-  pb.tLinesStart = tLinesStart;
-  pb.tLinesEnd = tLinesEnd;
-  pb.tCaptionStart = tCaptionStart;
-  pb.totalDur = totalDur;
+  return {
+    starOrderMap,
+    lineSchedule,
+    tLinesStart,
+    tLinesEnd,
+    tCaptionStart,
+    totalDur
+  };
+}
+
+function buildPlaybackSchedule() {
+  const pb = state.playback;
+  const w = Math.max(1, state.width || 1);
+  const h = Math.max(1, state.height || 1);
+  const baseScale = Math.max(1, Math.min(w, h));
+  const computed = computeScheduleForViewport(w, h, (nx, ny) => viewToScreen(nx, ny, w, h, baseScale));
+
+  pb.starOrderMap = computed.starOrderMap;
+  pb.lineSchedule = computed.lineSchedule;
+  pb.tLinesStart = computed.tLinesStart;
+  pb.tLinesEnd = computed.tLinesEnd;
+  pb.tCaptionStart = computed.tCaptionStart;
+  pb.totalDur = computed.totalDur;
 }
 
 export function getPlaybackMetrics(nowMs) {
@@ -476,41 +496,6 @@ export function renderToContext(c, w, h, scale, time, isExport = false) {
     c.restore();
   }
 
-  // 動画録画中のみCanvas内に銘板文字を焼き込む
-  if (!isExport && state.recorderState.recording && isPlaying) {
-    const capAlpha = easeOutCubic((elapsed - pb.tCaptionStart) / pb.captionFade);
-    if (capAlpha > 0.01) {
-      const title = state.name.trim();
-      const story = state.story.trim();
-      c.save();
-      c.globalAlpha = capAlpha;
-      c.textAlign = 'center';
-      const maxCapW = Math.min(560, w * 0.84);
-      let storyLines = [];
-      if (story) {
-        c.font = `400 ${Math.max(11, Math.min(13, w * 0.018))}px "Noto Sans JP", sans-serif`;
-        storyLines = wrapLines(c, story, maxCapW, 3);
-      }
-      const lineH = 20;
-      const bottomBase = h - 38;
-      const storyH = storyLines.length * lineH;
-      if (title) {
-        const titleY = bottomBase - storyH - (storyLines.length > 0 ? 14 : 0);
-        c.font = `400 ${Math.max(18, Math.min(26, w * 0.026))}px "Shippori Mincho", serif`;
-        c.fillStyle = 'rgba(236, 239, 244, 0.94)';
-        c.fillText(title.split('').join(' '), w / 2, titleY);
-      }
-      if (storyLines.length > 0) {
-        c.font = `400 ${Math.max(11, Math.min(13, w * 0.018))}px "Noto Sans JP", sans-serif`;
-        c.fillStyle = 'rgba(168, 178, 198, 0.82)';
-        storyLines.forEach((line, idx) => {
-          c.fillText(line, w / 2, bottomBase - (storyLines.length - 1 - idx) * lineH);
-        });
-      }
-      c.restore();
-    }
-  }
-
   // 書き出し時のヘッダーメタ・タイトル銘板・Colophon
   if (isExport) {
     const m = w < 1150 ? 40 : 36;
@@ -719,188 +704,381 @@ export function generatePlateBlob(ratioKey, callback) {
   }
 }
 
-export function getSupportedVideoMime(canvas) {
-  if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
-    return null;
+function renderVideoFrame(c, vidW, vidH, videoScale, elapsed, schedule, frameTimeStep, title, story, storyLines, titleFontSize, storyFontSize, lineH) {
+  const pb = state.playback;
+  c.clearRect(0, 0, vidW, vidH);
+
+  const gradR = Math.max(10, Math.max(vidW, vidH) * 0.8);
+  const bg = c.createRadialGradient(
+    vidW * 0.5, vidH * 0.45, 0,
+    vidW * 0.5, vidH * 0.5, gradR
+  );
+  bg.addColorStop(0, '#0c1220');
+  bg.addColorStop(0.65, '#070a12');
+  bg.addColorStop(1, '#040508');
+  c.fillStyle = bg;
+  c.fillRect(0, 0, vidW, vidH);
+
+  drawCelestialGrid(c, vidW, vidH, videoScale, false, true);
+
+  const bgStarScale = Math.max(0.9, Math.min(1.25, Math.min(vidW, vidH) / 720));
+  for (const s of state.bgStars) {
+    const twinkle = Math.sin(frameTimeStep * s.speed + s.phase) * 0.14;
+    c.globalAlpha = Math.max(0.04, Math.min(0.8, s.alpha + twinkle));
+    c.fillStyle = s.tint;
+    c.beginPath();
+    c.arc(s.u * vidW, s.v * vidH, s.r * bgStarScale, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.globalAlpha = 1;
+
+  const starMap = new Map(state.stars.map(s => [s.id, s]));
+  const mapPoint = (nx, ny) => toScreen(nx, ny, vidW, vidH, videoScale);
+  const sizeMul = Math.max(0.82, Math.min(1.22, videoScale / 760));
+
+  // 星座線
+  c.save();
+  c.lineWidth = Math.max(1.15, sizeMul * 1.25);
+  c.strokeStyle = 'rgba(220, 228, 242, 0.58)';
+  if (state.lineStyle === 'dashed') {
+    c.setLineDash([4.5 * sizeMul, 5.5 * sizeMul]);
   }
 
-  const isSafari = /^((?!chrome|android|crios|fxios).)*safari/i.test(navigator.userAgent);
-  const candidates = isSafari
-    ? [
-        { mime: 'video/mp4', ext: 'mp4' },
-        { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
-        { mime: 'video/webm', ext: 'webm' }
-      ]
-    : [
-        { mime: 'video/webm;codecs=vp9', ext: 'webm' },
-        { mime: 'video/webm;codecs=vp8', ext: 'webm' },
-        { mime: 'video/webm', ext: 'webm' },
-        { mime: 'video/mp4', ext: 'mp4' }
-      ];
+  for (const item of schedule.lineSchedule) {
+    const s1 = starMap.get(item.fromId);
+    const s2 = starMap.get(item.toId);
+    if (!s1 || !s2) continue;
 
-  for (const c of candidates) {
-    if (MediaRecorder.isTypeSupported(c.mime)) return c;
+    const lineProgress = easeInOutCubic((elapsed - item.startMs) / pb.lineDur);
+    if (lineProgress <= 0) continue;
+
+    const p1 = mapPoint(s1.nx, s1.ny);
+    const p2 = mapPoint(s2.nx, s2.ny);
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const dist = Math.hypot(dx, dy);
+
+    const gap1 = s1.size * sizeMul + 6.5 * sizeMul;
+    const gap2 = s2.size * sizeMul + 6.5 * sizeMul;
+
+    if (dist > gap1 + gap2) {
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const startX = p1.x + ux * gap1;
+      const startY = p1.y + uy * gap1;
+      const endX = p2.x - ux * gap2;
+      const endY = p2.y - uy * gap2;
+      const curX = startX + (endX - startX) * lineProgress;
+      const curY = startY + (endY - startY) * lineProgress;
+
+      c.beginPath();
+      c.moveTo(startX, startY);
+      c.lineTo(curX, curY);
+      c.stroke();
+    }
   }
-  return { mime: '', ext: isSafari ? 'mp4' : 'webm' };
+  c.restore();
+
+  // 恒星
+  for (let i = 0; i < state.stars.length; i++) {
+    const s = state.stars[i];
+    const orderIdx = schedule.starOrderMap.has(s.id) ? schedule.starOrderMap.get(s.id) : i;
+    const stStart = 360 + orderIdx * pb.starDelay;
+    const raw = (elapsed - stStart) / pb.starFade;
+    if (raw <= 0) continue;
+    const eased = easeOutCubic(raw);
+    const pulseScale = raw < 1 ? (0.4 + Math.sin(eased * Math.PI) * 0.65 + eased * 0.6) : 1;
+    const p = mapPoint(s.nx, s.ny);
+    drawSingleStar(c, p, s.size * sizeMul, s.color, null, eased, pulseScale);
+  }
+
+  // 銘板（タイトル＋覚え書き）
+  const capAlpha = easeOutCubic((elapsed - schedule.tCaptionStart) / pb.captionFade);
+  if (capAlpha > 0.01 && (title || storyLines.length > 0)) {
+    c.save();
+    c.globalAlpha = capAlpha;
+    c.textAlign = 'center';
+    const bottomBase = vidH - Math.max(40, vidH * 0.055);
+    const storyH = storyLines.length * lineH;
+
+    if (title) {
+      const titleY = bottomBase - storyH - (storyLines.length > 0 ? 16 : 0);
+      c.font = `400 ${titleFontSize}px "Shippori Mincho", serif`;
+      c.fillStyle = 'rgba(236, 239, 244, 0.94)';
+      c.fillText(title.split('').join(' '), vidW / 2, titleY);
+    }
+
+    if (storyLines.length > 0) {
+      c.font = `400 ${storyFontSize}px "Noto Sans JP", sans-serif`;
+      c.fillStyle = 'rgba(168, 178, 198, 0.84)';
+      storyLines.forEach((line, idx) => {
+        c.fillText(line, vidW / 2, bottomBase - (storyLines.length - 1 - idx) * lineH);
+      });
+    }
+    c.restore();
+  }
+
+  // 右下控えめな透かし
+  c.save();
+  c.font = '400 10px "IBM Plex Mono", monospace';
+  c.fillStyle = 'rgba(212, 180, 131, 0.36)';
+  c.textAlign = 'right';
+  c.fillText('CAELIGRAPH', vidW - 22, vidH - 18);
+  c.restore();
 }
 
-export function renderRecordingFrame() {
-  const rs = state.recorderState;
-  if (!rs.recording || !rs.recCtx || !rs.recCanvas) return;
-  const recScale = Math.min(rs.recW, rs.recH);
-  renderToContext(rs.recCtx, rs.recW, rs.recH, recScale, state.frame, false);
+async function generateMp4ViaMediaRecorderFallback({
+  vidW,
+  vidH,
+  totalDur,
+  fps,
+  renderAtElapsed,
+  onProgress,
+  signal
+}) {
+  const mp4Mime = getSupportedMp4RecorderMime();
+  if (!mp4Mime) {
+    throw new Error('UNSUPPORTED_MP4');
+  }
+
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = vidW;
+  offCanvas.height = vidH;
+  const offCtx = offCanvas.getContext('2d', { alpha: false });
+  if (typeof offCanvas.captureStream !== 'function') {
+    offCanvas.width = 0;
+    offCanvas.height = 0;
+    throw new Error('UNSUPPORTED_MP4');
+  }
+
+  renderAtElapsed(offCtx, 0, 0);
+
+  return new Promise((resolve, reject) => {
+    const stream = offCanvas.captureStream(fps);
+    const chunks = [];
+    let mr;
+
+    try {
+      mr = new MediaRecorder(stream, {
+        mimeType: mp4Mime,
+        videoBitsPerSecond: 4_000_000
+      });
+    } catch (_) {
+      try {
+        mr = new MediaRecorder(stream, { mimeType: mp4Mime });
+      } catch (err) {
+        stream.getTracks().forEach(t => t.stop());
+        offCanvas.width = 0;
+        offCanvas.height = 0;
+        reject(err);
+        return;
+      }
+    }
+
+    let rafId = null;
+    let aborted = false;
+    const startMs = performance.now();
+
+    const cleanup = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      stream.getTracks().forEach(t => t.stop());
+      offCanvas.width = 0;
+      offCanvas.height = 0;
+      if (signal) signal.removeEventListener('abort', onAbort);
+    };
+
+    const onAbort = () => {
+      aborted = true;
+      if (mr.state !== 'inactive') {
+        try { mr.stop(); } catch (_) {}
+      }
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        cleanup();
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    mr.ondataavailable = ev => {
+      if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+    };
+
+    mr.onerror = ev => {
+      cleanup();
+      reject(ev.error || new Error('MediaRecorder MP4 error'));
+    };
+
+    mr.onstop = () => {
+      cleanup();
+      if (aborted) {
+        reject(new DOMException('Aborted', 'AbortError'));
+        return;
+      }
+      const blob = new Blob(chunks, { type: 'video/mp4' });
+      if (blob.size === 0) {
+        reject(new Error('MP4_EMPTY_STREAM'));
+        return;
+      }
+      if (onProgress) onProgress(1, 'done');
+      resolve(blob);
+    };
+
+    mr.start();
+
+    const step = () => {
+      if (aborted) return;
+      const elapsed = performance.now() - startMs;
+      const clampedElapsed = Math.min(totalDur, elapsed);
+      const frameStep = (clampedElapsed / 1000) * 60;
+      renderAtElapsed(offCtx, clampedElapsed, frameStep);
+
+      if (onProgress) {
+        onProgress(Math.min(0.98, clampedElapsed / totalDur), 'encoding');
+      }
+
+      if (elapsed >= totalDur) {
+        setTimeout(() => {
+          if (!aborted && mr.state !== 'inactive') mr.stop();
+        }, 120);
+        return;
+      }
+      rafId = requestAnimationFrame(step);
+    };
+
+    rafId = requestAnimationFrame(step);
+  });
 }
 
-function cleanupRecordingCanvas() {
-  const rs = state.recorderState;
-  if (rs.stopTimer) {
-    clearTimeout(rs.stopTimer);
-    rs.stopTimer = null;
+export async function generateMp4VideoBlob(ratioKey = '9:16', { onProgress, signal } = {}) {
+  const preset = VIDEO_EXPORT_PRESETS[ratioKey] || VIDEO_EXPORT_PRESETS['9:16'];
+  const vidW = preset.w;
+  const vidH = preset.h;
+  const fps = 30;
+
+  // テキスト折り返しとスケール事前算出
+  const measureCanvas = document.createElement('canvas');
+  measureCanvas.width = 16;
+  measureCanvas.height = 16;
+  const mCtx = measureCanvas.getContext('2d');
+
+  const title = state.name.trim();
+  const story = state.story.trim();
+  const titleFontSize = Math.round(Math.max(20, Math.min(28, vidW * 0.032)));
+  const storyFontSize = Math.round(Math.max(12, Math.min(15, vidW * 0.02)));
+  const lineH = Math.round(storyFontSize * 1.6);
+  const maxCapW = Math.min(680, vidW * 0.84);
+
+  let storyLines = [];
+  if (story) {
+    mCtx.font = `400 ${storyFontSize}px "Noto Sans JP", sans-serif`;
+    storyLines = wrapLines(mCtx, story, maxCapW, 3);
   }
-  if (rs.recCanvas) {
-    rs.recCanvas.width = 0;
-    rs.recCanvas.height = 0;
-    rs.recCanvas = null;
-    rs.recCtx = null;
+
+  let captionHeight = storyLines.length * lineH;
+  if (title) {
+    captionHeight += (storyLines.length > 0 ? 16 : 0) + titleFontSize + 6;
   }
+
+  measureCanvas.width = 0;
+  measureCanvas.height = 0;
+
+  const topPad = Math.max(54, vidH * 0.08);
+  const bottomPad = Math.max(40, vidH * 0.055);
+  const safeBottom = vidH - bottomPad - captionHeight - (captionHeight > 0 ? 44 : 20);
+  const availX = vidW / 2 - Math.max(48, vidW * 0.075);
+  const availUp = vidH / 2 - topPad;
+  const availDown = Math.max(80, safeBottom - vidH / 2);
+
+  let videoScale = Math.min(vidW, vidH) * (vidH > vidW ? 0.94 : 0.98);
+  for (const s of state.stars) {
+    if (Math.abs(s.nx) > 1e-5) {
+      videoScale = Math.min(videoScale, availX / Math.abs(s.nx));
+    }
+    if (s.ny < -1e-5) {
+      videoScale = Math.min(videoScale, availUp / (-s.ny));
+    } else if (s.ny > 1e-5) {
+      videoScale = Math.min(videoScale, availDown / s.ny);
+    }
+  }
+  videoScale = Math.max(140, videoScale);
+
+  const schedule = computeScheduleForViewport(vidW, vidH, (nx, ny) => toScreen(nx, ny, vidW, vidH, videoScale));
+  const totalFrames = Math.max(30, Math.ceil((schedule.totalDur / 1000) * fps));
+
+  const renderAtElapsed = (ctx2d, elapsedMs, frameTimeStep) => {
+    renderVideoFrame(
+      ctx2d,
+      vidW,
+      vidH,
+      videoScale,
+      elapsedMs,
+      schedule,
+      frameTimeStep,
+      title,
+      story,
+      storyLines,
+      titleFontSize,
+      storyFontSize,
+      lineH
+    );
+  };
+
+  if (onProgress) onProgress(0, 'preparing');
+
+  const h264Config = await findSupportedH264Config(vidW, vidH, fps, 4_000_000);
+  if (h264Config) {
+    return createMp4FromCanvasFrames({
+      width: vidW,
+      height: vidH,
+      fps,
+      totalFrames,
+      renderFrame: (ctx2d, frameIdx) => {
+        const elapsedMs = (frameIdx / fps) * 1000;
+        const frameTimeStep = frameIdx * 2;
+        renderAtElapsed(ctx2d, elapsedMs, frameTimeStep);
+      },
+      onProgress,
+      signal
+    });
+  }
+
+  return generateMp4ViaMediaRecorderFallback({
+    vidW,
+    vidH,
+    totalDur: schedule.totalDur,
+    fps,
+    renderAtElapsed,
+    onProgress,
+    signal
+  });
 }
 
 export function stopPlayback(completedNormally = false, callbacks = {}) {
   const { onUpdateUI, onCaptionOpacityReset } = callbacks;
-  const rs = state.recorderState;
-  if (!state.playback.active && !rs.recording) return;
+  if (!state.playback.active) return;
 
-  if (rs.recording && rs.recorder) {
-    if (completedNormally) {
-      renderRecordingFrame();
-      state.playback.active = false;
-      if (!rs.stopTimer) {
-        rs.canceled = false;
-        rs.stopTimer = setTimeout(() => {
-          rs.stopTimer = null;
-          if (rs.recorder && rs.recorder.state !== 'inactive') {
-            rs.recorder.stop();
-          }
-        }, 160);
-      }
-      return;
-    }
-
-    state.playback.active = false;
-    if (onCaptionOpacityReset) onCaptionOpacityReset();
-    rs.canceled = true;
-    if (rs.recorder.state !== 'inactive') {
-      rs.recorder.stop();
-    }
-  } else {
-    state.playback.active = false;
-    if (onCaptionOpacityReset) onCaptionOpacityReset();
+  state.playback.active = false;
+  if (!completedNormally && onCaptionOpacityReset) {
+    onCaptionOpacityReset();
+  } else if (completedNormally && onCaptionOpacityReset) {
+    onCaptionOpacityReset();
   }
-
   if (onUpdateUI) onUpdateUI();
 }
 
-export function startPlayback(canvas, withRecording = false, videoCapable = null, callbacks = {}) {
-  const { onUpdateUI, onCaptionOpacityHide, onCaptionOpacityReset } = callbacks;
-  if (state.playback.active || state.recorderState.recording) {
+export function startPlayback(callbacks = {}) {
+  const { onUpdateUI, onCaptionOpacityHide } = callbacks;
+  if (state.playback.active) {
     stopPlayback(false, callbacks);
   }
 
   buildPlaybackSchedule();
   state.playback.active = true;
   state.playback.startTime = performance.now();
-
-  if (!withRecording) {
-    if (onCaptionOpacityHide) onCaptionOpacityHide();
-  } else if (videoCapable) {
-    try {
-      const maxEdge = 1280;
-      const ratio = Math.min(1, maxEdge / Math.max(state.width, state.height, 1));
-      const recW = Math.max(320, Math.round(state.width * ratio) & ~1);
-      const recH = Math.max(240, Math.round(state.height * ratio) & ~1);
-
-      const recCanvas = document.createElement('canvas');
-      recCanvas.width = recW;
-      recCanvas.height = recH;
-      const recCtx = recCanvas.getContext('2d', { alpha: false });
-
-      const rs = state.recorderState;
-      rs.recCanvas = recCanvas;
-      rs.recCtx = recCtx;
-      rs.recW = recW;
-      rs.recH = recH;
-      rs.chunks = [];
-      rs.recording = true;
-      rs.canceled = false;
-
-      renderRecordingFrame();
-
-      const stream = recCanvas.captureStream(30);
-      let mr;
-      if (videoCapable.mime) {
-        try {
-          mr = new MediaRecorder(stream, {
-            mimeType: videoCapable.mime,
-            videoBitsPerSecond: 4000000
-          });
-        } catch (_) {
-          mr = new MediaRecorder(stream, { mimeType: videoCapable.mime });
-        }
-      } else {
-        mr = new MediaRecorder(stream);
-      }
-
-      const actualMime = mr.mimeType || videoCapable.mime || 'video/webm';
-      rs.mimeType = actualMime;
-      rs.ext = actualMime.toLowerCase().includes('mp4') ? 'mp4' : 'webm';
-      rs.recorder = mr;
-
-      document.body.classList.add('recording-video');
-
-      mr.ondataavailable = ev => {
-        if (ev.data && ev.data.size > 0) rs.chunks.push(ev.data);
-      };
-
-      mr.onstop = () => {
-        const wasCanceled = rs.canceled;
-        const chunks = rs.chunks;
-        const finalMime = mr.mimeType || rs.mimeType || 'video/webm';
-        const finalExt = finalMime.toLowerCase().includes('mp4') ? 'mp4' : rs.ext;
-
-        rs.recording = false;
-        rs.recorder = null;
-        rs.chunks = [];
-        cleanupRecordingCanvas();
-        stream.getTracks().forEach(t => t.stop());
-
-        document.body.classList.remove('recording-video');
-        if (onCaptionOpacityReset) onCaptionOpacityReset();
-        if (onUpdateUI) onUpdateUI();
-
-        if (!wasCanceled && chunks.length > 0) {
-          const blob = new Blob(chunks, { type: finalMime });
-          if (blob.size > 0) {
-            const url = URL.createObjectURL(blob);
-            const slug = (state.name.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
-            const a = document.createElement('a');
-            a.download = `${slug}.${finalExt}`;
-            a.href = url;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 2000);
-          }
-        }
-      };
-
-      mr.start();
-    } catch (err) {
-      console.warn('MediaRecorder start failed:', err);
-      state.recorderState.recording = false;
-      cleanupRecordingCanvas();
-      document.body.classList.remove('recording-video');
-    }
-  }
-
+  if (onCaptionOpacityHide) onCaptionOpacityHide();
   if (onUpdateUI) onUpdateUI();
 }
