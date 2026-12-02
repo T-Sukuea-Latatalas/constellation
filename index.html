@@ -97,6 +97,10 @@
         <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         <span class="label-text">削除</span>
       </button>
+      <button class="tool-btn show-label" data-mode="pan" type="button" title="星空を上下左右に動かす (3)">
+        <svg class="icon" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M6.2 3.8L8 2l1.8 1.8M6.2 12.2L8 14l1.8-1.8M3.8 6.2L2 8l1.8 1.8M12.2 6.2L14 8l-1.8 1.8"/></svg>
+        <span class="label-text">移動</span>
+      </button>
     </div>
 
     <div class="dock-sep"></div>
@@ -115,7 +119,7 @@
     <div class="dock-sep"></div>
 
     <div class="dock-group">
-      <button class="tool-btn show-label" id="recordBtn" type="button" title="星図の記録（星座名・覚え書き・表示設定）">
+      <button class="tool-btn show-label" id="recordBtn" type="button" title="星図の記録（星座名・覚え書き・天球位置・表示設定）">
         <svg class="icon" viewBox="0 0 16 16"><path d="M3 2.5h10v11H3z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>
         <span class="label-text">記録</span>
       </button>
@@ -164,16 +168,40 @@
     </div>
   </section>
 
-  <!-- 星空シアター（保存星座の円軌道周回表示画面） -->
+  <!-- 星空シアター（天球連動表示＋カレンダー＆時計） -->
   <section class="theater-overlay" id="theaterOverlay" role="dialog" aria-modal="true" aria-label="星空シアター">
     <canvas id="theaterCanvas"></canvas>
     <div class="theater-empty" id="theaterEmpty" style="display:none;">
       <p class="theater-empty-title">書庫に収められた星座がまだありません</p>
-      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると夜空に星座が巡ります</p>
+      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると天球の正しい位置に星座が現れます</p>
+    </div>
+
+    <div class="chrome theater-hud" id="theaterHud" aria-label="観測日時コントロール">
+      <div class="theater-hud-row">
+        <label class="theater-hud-field">
+          <span class="theater-hud-label">DATE / カレンダー</span>
+          <input type="date" id="theaterDateInput">
+        </label>
+        <label class="theater-hud-field">
+          <span class="theater-hud-label">TIME / 時計</span>
+          <input type="time" id="theaterTimeInput">
+        </label>
+        <div class="theater-hud-actions">
+          <button class="tool-btn show-label" id="theaterPlayBtn" type="button" title="時間の経過を再生／一時停止">
+            <svg class="icon" id="theaterPlayIcon" viewBox="0 0 16 16"><path d="M5 3.5l7 4.5-7 4.5z"/></svg>
+            <span class="label-text" id="theaterPlayLabel">時間進行</span>
+          </button>
+          <button class="tool-btn show-label" id="theaterResetBtn" type="button" title="本日の21:00へ戻す">
+            <svg class="icon" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.8v2.7h2.7"/></svg>
+            <span class="label-text">今夜21時</span>
+          </button>
+        </div>
+      </div>
+      <div class="theater-hud-meta" id="theaterVisibleInfo">35°N · VISIBLE 0 / 0</div>
     </div>
   </section>
 
-  <!-- 製図の記録・表示設定ポップオーバー -->
+  <!-- 製図の記録・天球設定・表示設定ポップオーバー -->
   <div class="popover-backdrop" id="recordBackdrop"></div>
   <aside class="chrome record-popover" id="recordPopover" role="dialog" aria-label="星図の記録">
     <div class="popover-head">
@@ -190,6 +218,55 @@
       <label class="field-label" for="constellationStory">Notes / 観測記録・由来</label>
       <textarea id="constellationStory" placeholder="星図に添える覚え書き"></textarea>
     </div>
+
+    <div class="popover-section-title">CELESTIAL POSITION / 出現する天球位置</div>
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="chartSeasonMonth">Season / 見られる季節</label>
+        <select id="chartSeasonMonth">
+          <option value="1">1月（冬）</option>
+          <option value="2">2月（晩冬）</option>
+          <option value="3">3月（春）</option>
+          <option value="4">4月（春）</option>
+          <option value="5">5月（晩春）</option>
+          <option value="6">6月（夏）</option>
+          <option value="7">7月（盛夏）</option>
+          <option value="8">8月（晩夏）</option>
+          <option value="9">9月（秋）</option>
+          <option value="10">10月（秋）</option>
+          <option value="11">11月（晩秋）</option>
+          <option value="12">12月（冬）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="chartTimeInput">Time / 見られる時間</label>
+        <input type="time" id="chartTimeInput" value="21:00">
+      </div>
+    </div>
+    <div class="field-grid-2">
+      <div class="field">
+        <label class="field-label" for="chartDirectionSelect">Direction / 向き（方角）</label>
+        <select id="chartDirectionSelect">
+          <option value="0">北（N）</option>
+          <option value="45">北東（NE）</option>
+          <option value="90">東（E）</option>
+          <option value="135">南東（SE）</option>
+          <option value="180" selected>南（S）</option>
+          <option value="225">南西（SW）</option>
+          <option value="270">西（W）</option>
+          <option value="315">北西（NW）</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="field-label-row">
+          <label class="field-label" for="chartAltitudeInput">Altitude / 高度</label>
+          <span class="field-val" id="chartAltitudeVal">55°</span>
+        </div>
+        <input type="range" id="chartAltitudeInput" min="15" max="85" step="1" value="55">
+      </div>
+    </div>
+
+    <div class="popover-section-title">DISPLAY / 表示設定</div>
     <div class="setting-row">
       <span>座標グリッド</span>
       <div class="seg-control" id="gridToggle">
