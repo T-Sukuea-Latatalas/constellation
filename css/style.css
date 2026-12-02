@@ -557,7 +557,7 @@ body.editing-text .plate-caption {
   pointer-events: none;
 }
 
-body.view-mode .chrome:not(.view-controls),
+body.view-mode .chrome:not(.view-controls):not(.loading-card),
 body.view-mode .cipher-orb-btn,
 body.view-mode .top-left-bar,
 body.view-mode .telemetry,
@@ -571,10 +571,6 @@ body.view-mode .plate-caption {
   pointer-events: none;
   cursor: default;
   background: transparent;
-}
-
-body.recording-video .plate-caption {
-  opacity: 0 !important;
 }
 
 /* 鑑賞モード右上コントロール */
@@ -602,15 +598,6 @@ body.view-mode .view-controls {
   border-radius: 50%;
   background: var(--danger);
   display: inline-block;
-}
-
-.tool-btn.recording .rec-dot {
-  animation: recPulse 1s infinite ease-in-out;
-}
-
-@keyframes recPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.25; }
 }
 
 /* ポップオーバー共通（星喚・記録） */
@@ -696,6 +683,11 @@ body.view-mode .view-controls {
   background: rgba(212, 180, 131, 0.25);
 }
 
+.btn-primary:disabled {
+  opacity: 0.38;
+  pointer-events: none;
+}
+
 .btn-secondary {
   flex: 1;
   height: 32px;
@@ -716,6 +708,11 @@ body.view-mode .view-controls {
 .btn-secondary:hover {
   background: var(--surface-hover);
   border-color: var(--border-strong);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.38;
+  pointer-events: none;
 }
 
 .close-icon-btn {
@@ -1051,7 +1048,7 @@ canvas#theaterCanvas {
   padding: 14px 16px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -1076,6 +1073,7 @@ canvas#theaterCanvas {
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 10px;
+  min-height: 160px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1083,23 +1081,35 @@ canvas#theaterCanvas {
   gap: 8px;
 }
 
-.preview-stage img {
+.preview-stage img,
+.preview-stage video {
   max-width: 100%;
-  max-height: min(44dvh, 380px);
+  max-height: min(42dvh, 360px);
   width: auto;
   height: auto;
   display: block;
   border-radius: 2px;
+  background: #040508;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7);
   user-select: auto;
   -webkit-user-select: auto;
   -webkit-touch-callout: default;
 }
 
+.preview-error {
+  padding: 16px 14px;
+  text-align: center;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.65;
+  letter-spacing: 0.03em;
+}
+
 .preview-hint {
   font-size: 11px;
   color: var(--text-muted);
   letter-spacing: 0.04em;
+  text-align: center;
 }
 
 .modal-actions-grid {
@@ -1113,6 +1123,117 @@ canvas#theaterCanvas {
   height: 36px;
   font-size: 12px;
   padding: 0 10px;
+}
+
+/* MP4動画変換ロード画面オーバーレイ */
+.loading-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 6, 11, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.loading-backdrop.open {
+  display: flex;
+}
+
+.loading-card {
+  width: min(90vw, 340px);
+  padding: 24px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+}
+
+.loading-ring {
+  width: 48px;
+  height: 48px;
+  color: var(--brass);
+  margin-bottom: 2px;
+}
+
+.loading-ring svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.loading-ring .ring-track {
+  fill: none;
+  stroke: rgba(212, 180, 131, 0.16);
+  stroke-width: 1.4;
+}
+
+.loading-ring .ring-arc {
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 44 84;
+  transform-origin: 24px 24px;
+  animation: loadingSpin 1.35s linear infinite;
+}
+
+@keyframes loadingSpin {
+  to { transform: rotate(360deg); }
+}
+
+.loading-title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.15em;
+  color: var(--brass);
+}
+
+.loading-status {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.loading-bar-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.loading-bar-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(212, 180, 131, 0.7), var(--brass));
+  transition: width 0.12s linear;
+}
+
+.loading-meta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.loading-cancel-btn {
+  flex: none;
+  width: 100%;
+  margin-top: 6px;
 }
 
 svg.icon {
