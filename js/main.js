@@ -7,7 +7,6 @@ import {
   MAX_ZOOM,
   calcCelestialCoord,
   initBgStars,
-  cloneState,
   pushSnapshot,
   saveHistory,
   undo as performUndo,
@@ -24,19 +23,20 @@ import {
   screenToViewNorm,
   resetViewCamera,
   clampViewPan,
-  setZoomAroundScreenPoint
+  setZoomAroundScreenPoint,
+  cloneState
 } from './state.js';
 import {
   generateStarsFromSeed,
   buildChartShareUrl,
   loadFromUrlHash
 } from './cipher.js';
+import { isMp4ExportAvailable } from './mp4.js';
 import {
   getPlaybackMetrics,
   renderToContext,
-  renderRecordingFrame,
   generatePlateBlob,
-  getSupportedVideoMime,
+  generateMp4VideoBlob,
   startPlayback,
   stopPlayback
 } from './renderer.js';
@@ -103,18 +103,33 @@ const cipherInput = document.getElementById('cipherInput');
 
 const exportModalBackdrop = document.getElementById('exportModalBackdrop');
 const exportPreviewImg = document.getElementById('exportPreviewImg');
+const exportPreviewVideo = document.getElementById('exportPreviewVideo');
+const exportPreviewError = document.getElementById('exportPreviewError');
+const exportPreviewHint = document.getElementById('exportPreviewHint');
+const ratioToggle = document.getElementById('ratioToggle');
+const videoRatioToggle = document.getElementById('videoRatioToggle');
+const downloadPlateBtn = document.getElementById('downloadPlateBtn');
+const downloadPlateLabel = document.getElementById('downloadPlateLabel');
+
+const videoLoadingBackdrop = document.getElementById('videoLoadingBackdrop');
+const videoLoadingStatus = document.getElementById('videoLoadingStatus');
+const videoLoadingBar = document.getElementById('videoLoadingBar');
+const videoLoadingPercent = document.getElementById('videoLoadingPercent');
+const videoLoadingRatio = document.getElementById('videoLoadingRatio');
+const cancelVideoGenBtn = document.getElementById('cancelVideoGenBtn');
+
 const replayBtn = document.getElementById('replayBtn');
 const replayLabel = document.getElementById('replayLabel');
 const replayIcon = document.getElementById('replayIcon');
 const recordVideoBtn = document.getElementById('recordVideoBtn');
-const recordLabel = document.getElementById('recordLabel');
 
 initTheater(theaterOverlay, theaterCanvas, theaterEmpty);
 
-const videoCapable = getSupportedVideoMime(canvas);
-if (videoCapable) {
-  recordVideoBtn.style.display = 'inline-flex';
-}
+isMp4ExportAvailable().then(supported => {
+  if (!supported) {
+    recordVideoBtn.style.display = 'none';
+  }
+});
 
 const activeTouches = new Map();
 let pinchSession = null;
@@ -144,7 +159,7 @@ function updateZoomUI() {
 }
 
 function resize() {
-  if (state.isEditingText || state.recorderState.recording) return;
+  if (state.isEditingText || state.isVideoGenerating) return;
   const rect = canvas.getBoundingClientRect();
   const fallbackW = window.innerWidth || document.documentElement.clientWidth || 1024;
   const fallbackH = window.innerHeight || document.documentElement.clientHeight || 768;
@@ -639,15 +654,14 @@ canvas.addEventListener('pointerleave', e => {
 });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
-// --- 観測再生・動画制御 ---
+// --- 観測再生・MP4書き出し制御 ---
 function updatePlaybackControlsUI() {
   replayLabel.textContent = state.playback.active ? '停止' : '観測再生';
   replayIcon.innerHTML = state.playback.active
     ? '<rect x="4" y="4" width="8" height="8"/>'
     : '<path d="M5 3.5l7 4.5-7 4.5z"/>';
-  recordVideoBtn.classList.toggle('recording', state.recorderState.recording);
-  recordLabel.textContent = state.recorderState.recording ? '記録中…' : '動画保存';
-  replayBtn.disabled = state.recorderState.recording;
+  recordVideoBtn.disabled = state.isVideoGenerating;
+  replayBtn.disabled = state.isVideoGenerating;
 }
 
 const playbackCallbacks = {
@@ -657,13 +671,86 @@ const playbackCallbacks = {
 };
 
 replayBtn.addEventListener('click', () => {
+  if (state.isVideoGenerating) return;
   if (state.playback.active) stopPlayback(false, playbackCallbacks);
-  else startPlayback(canvas, false, videoCapable, playbackCallbacks);
+  else startPlayback(playbackCallbacks);
 });
 
-recordVideoBtn.addEventListener('click', () => {
-  if (state.recorderState.recording) stopPlayback(false, playbackCallbacks);
-  else startPlayback(canvas, true, videoCapable, playbackCallbacks);
+function triggerBlobDownload(blobUrl, filename) {
+  const link = document.createElement('a');
+  link.download = filename;
+  link.href = blobUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+async function runMp4Generation(ratioKey) {
+  if (state.isVideoGenerating) return null;
+
+  if (state.playback.active) {
+    stopPlayback(false, playbackCallbacks);
+  }
+
+  const controller = new AbortController();
+  state.isVideoGenerating = true;
+  state.videoAbortController = controller;
+  updatePlaybackControlsUI();
+
+  videoLoadingBar.style.width = '0%';
+  videoLoadingPercent.textContent = '0%';
+  videoLoadingRatio.textContent = `${ratioKey} MP4`;
+  videoLoadingStatus.textContent = '天球のフレームを準備しています…';
+  videoLoadingBackdrop.classList.add('open');
+
+  try {
+    const blob = await generateMp4VideoBlob(ratioKey, {
+      signal: controller.signal,
+      onProgress: (ratio, stage) => {
+        const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+        videoLoadingBar.style.width = `${pct}%`;
+        videoLoadingPercent.textContent = `${pct}%`;
+        if (stage === 'preparing') {
+          videoLoadingStatus.textContent = '天球のフレームを準備しています…';
+        } else if (stage === 'encoding') {
+          videoLoadingStatus.textContent = 'フレームをMP4へ変換しています…';
+        } else if (stage === 'muxing') {
+          videoLoadingStatus.textContent = 'MP4コンテナを仕上げています…';
+        } else if (stage === 'done') {
+          videoLoadingStatus.textContent = 'MP4動画が完成しました';
+        }
+      }
+    });
+    return blob;
+  } finally {
+    state.isVideoGenerating = false;
+    state.videoAbortController = null;
+    videoLoadingBackdrop.classList.remove('open');
+    updatePlaybackControlsUI();
+  }
+}
+
+cancelVideoGenBtn.addEventListener('click', () => {
+  if (state.videoAbortController) {
+    state.videoAbortController.abort();
+  }
+});
+
+recordVideoBtn.addEventListener('click', async () => {
+  if (state.isVideoGenerating) return;
+  try {
+    const ratioKey = state.videoRatio || '9:16';
+    const blob = await runMp4Generation(ratioKey);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const slug = (state.name.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
+    triggerBlobDownload(url, `${slug}_${ratioKey.replace(':', 'x')}.mp4`);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    console.warn('MP4 generation failed:', err);
+    window.alert('お使いのブラウザではMP4動画の書き出しに対応していません。Chrome / Edge / Safari 等の最新ブラウザでお試しください。');
+  }
 });
 
 // --- 統一画面遷移（ハンバーガーメニュー経由） ---
@@ -674,7 +761,7 @@ function syncNavActiveItem(screen) {
 }
 
 function openNavMenu() {
-  if (state.isViewMode) return;
+  if (state.isViewMode || state.isVideoGenerating) return;
   dismissMarginNote();
   clearTransientStates();
   closeRecordPopover();
@@ -778,7 +865,7 @@ document.querySelectorAll('[data-mode]').forEach(btn => {
 });
 
 function openRecordPopover(focusTitle = false) {
-  if (state.isViewMode) return;
+  if (state.isViewMode || state.isVideoGenerating) return;
   dismissMarginNote();
   clearTransientStates();
   closeNavMenu();
@@ -809,7 +896,7 @@ closeRecordBtn.addEventListener('click', closeRecordPopover);
 recordBackdrop.addEventListener('click', closeRecordPopover);
 
 function openCipherPopover() {
-  if (state.isViewMode) return;
+  if (state.isViewMode || state.isVideoGenerating) return;
   dismissMarginNote();
   clearTransientStates();
   closeNavMenu();
@@ -949,9 +1036,62 @@ document.getElementById('viewBtn').addEventListener('click', () => toggleViewMod
 document.getElementById('exitViewBtn').addEventListener('click', () => toggleViewMode(false));
 
 // --- 書き出しプレビュー＆共有モーダル ---
+function revokeExportUrls() {
+  if (state.currentPreviewUrl) {
+    URL.revokeObjectURL(state.currentPreviewUrl);
+    state.currentPreviewUrl = null;
+  }
+  state.currentPreviewBlob = null;
+
+  if (state.currentVideoUrl) {
+    URL.revokeObjectURL(state.currentVideoUrl);
+    state.currentVideoUrl = null;
+  }
+  state.currentVideoBlob = null;
+  state.currentVideoRatioCache = null;
+}
+
+function syncExportModalUI() {
+  const isVideo = state.exportKind === 'video';
+
+  document.querySelectorAll('#exportKindToggle .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.kind === state.exportKind);
+  });
+
+  ratioToggle.style.display = isVideo ? 'none' : 'flex';
+  videoRatioToggle.style.display = isVideo ? 'flex' : 'none';
+
+  document.querySelectorAll('#ratioToggle .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.ratio === state.exportRatio);
+  });
+  document.querySelectorAll('#videoRatioToggle .seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.ratio === state.videoRatio);
+  });
+
+  downloadPlateLabel.textContent = isVideo ? '動画を保存 (MP4)' : '画像を保存';
+  exportPreviewHint.textContent = isVideo
+    ? 'MP4形式で生成されました（再生・保存・SNS共有できます）'
+    : '画像は長押し／右クリックからも保存できます';
+}
+
+function showPreviewError(msg) {
+  exportPreviewImg.style.display = 'none';
+  exportPreviewVideo.pause();
+  exportPreviewVideo.style.display = 'none';
+  exportPreviewError.textContent = msg;
+  exportPreviewError.style.display = 'block';
+  downloadPlateBtn.disabled = true;
+}
+
 function refreshExportPreview() {
+  exportPreviewError.style.display = 'none';
+  exportPreviewVideo.pause();
+  exportPreviewVideo.style.display = 'none';
+  exportPreviewImg.style.display = 'block';
+  downloadPlateBtn.disabled = false;
+
   generatePlateBlob(state.exportRatio, blob => {
-    if (!blob) return;
+    if (!blob || !state.isExportModalOpen || state.exportKind !== 'image') return;
     if (state.currentPreviewUrl) URL.revokeObjectURL(state.currentPreviewUrl);
     state.currentPreviewBlob = blob;
     state.currentPreviewUrl = URL.createObjectURL(blob);
@@ -959,26 +1099,81 @@ function refreshExportPreview() {
   });
 }
 
+async function refreshVideoPreview() {
+  const ratioKey = state.videoRatio || '9:16';
+
+  if (state.currentVideoUrl && state.currentVideoRatioCache === ratioKey) {
+    exportPreviewError.style.display = 'none';
+    exportPreviewImg.style.display = 'none';
+    exportPreviewVideo.style.display = 'block';
+    exportPreviewVideo.src = state.currentVideoUrl;
+    exportPreviewVideo.play().catch(() => {});
+    downloadPlateBtn.disabled = false;
+    return;
+  }
+
+  exportPreviewImg.style.display = 'none';
+  exportPreviewVideo.pause();
+  exportPreviewVideo.style.display = 'none';
+  exportPreviewError.style.display = 'none';
+  downloadPlateBtn.disabled = true;
+
+  try {
+    const blob = await runMp4Generation(ratioKey);
+    if (!blob || !state.isExportModalOpen || state.exportKind !== 'video') return;
+    if (state.currentVideoUrl) URL.revokeObjectURL(state.currentVideoUrl);
+    state.currentVideoBlob = blob;
+    state.currentVideoUrl = URL.createObjectURL(blob);
+    state.currentVideoRatioCache = ratioKey;
+
+    exportPreviewError.style.display = 'none';
+    exportPreviewImg.style.display = 'none';
+    exportPreviewVideo.style.display = 'block';
+    exportPreviewVideo.src = state.currentVideoUrl;
+    exportPreviewVideo.play().catch(() => {});
+    downloadPlateBtn.disabled = false;
+  } catch (err) {
+    if (!state.isExportModalOpen || state.exportKind !== 'video') return;
+    if (err && err.name === 'AbortError') {
+      showPreviewError('動画の変換を中断しました。上の比率ボタンから再度生成できます。');
+      return;
+    }
+    console.warn('Video preview generation failed:', err);
+    showPreviewError('お使いのブラウザはMP4動画の書き出しに対応していません。Chrome / Edge / Safari 等の最新ブラウザをお試しください。');
+  }
+}
+
 function openExportModal() {
+  if (state.isVideoGenerating) return;
   dismissMarginNote();
   clearTransientStates();
   closeNavMenu();
   closeRecordPopover();
   closeCipherPopover();
+  revokeExportUrls();
+
   state.isExportModalOpen = true;
   exportModalBackdrop.classList.add('open');
-  refreshExportPreview();
+  syncExportModalUI();
+
+  if (state.exportKind === 'video') {
+    refreshVideoPreview();
+  } else {
+    refreshExportPreview();
+  }
 }
 
 function closeExportModal() {
+  if (state.isVideoGenerating) return;
   state.isExportModalOpen = false;
   exportModalBackdrop.classList.remove('open');
-  if (state.currentPreviewUrl) {
-    URL.revokeObjectURL(state.currentPreviewUrl);
-    state.currentPreviewUrl = null;
-  }
-  state.currentPreviewBlob = null;
   exportPreviewImg.removeAttribute('src');
+  exportPreviewVideo.pause();
+  exportPreviewVideo.removeAttribute('src');
+  exportPreviewVideo.load();
+  exportPreviewError.style.display = 'none';
+  downloadPlateBtn.disabled = false;
+  revokeExportUrls();
 }
 
 document.getElementById('exportBtn').addEventListener('click', openExportModal);
@@ -987,24 +1182,49 @@ exportModalBackdrop.addEventListener('click', e => {
   if (e.target === exportModalBackdrop) closeExportModal();
 });
 
+document.querySelectorAll('#exportKindToggle .seg-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (state.isVideoGenerating) return;
+    const nextKind = btn.dataset.kind;
+    if (nextKind === state.exportKind) return;
+    state.exportKind = nextKind;
+    syncExportModalUI();
+    if (state.exportKind === 'video') {
+      refreshVideoPreview();
+    } else {
+      refreshExportPreview();
+    }
+  });
+});
+
 document.querySelectorAll('#ratioToggle .seg-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    document.querySelectorAll('#ratioToggle .seg-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
     state.exportRatio = btn.dataset.ratio;
+    syncExportModalUI();
     refreshExportPreview();
   });
 });
 
-document.getElementById('downloadPlateBtn').addEventListener('click', () => {
+document.querySelectorAll('#videoRatioToggle .seg-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (state.isVideoGenerating) return;
+    state.videoRatio = btn.dataset.ratio;
+    syncExportModalUI();
+    refreshVideoPreview();
+  });
+});
+
+downloadPlateBtn.addEventListener('click', () => {
+  if (state.exportKind === 'video') {
+    if (!state.currentVideoUrl) return;
+    const slug = (state.name.trim() || 'caeligraph_motion').replace(/[\\/:*?"<>|]/g, '_');
+    triggerBlobDownload(state.currentVideoUrl, `${slug}_${state.videoRatio.replace(':', 'x')}.mp4`);
+    return;
+  }
+
   if (!state.currentPreviewUrl) return;
   const slug = (state.name.trim() || 'caeligraph_chart').replace(/[\\/:*?"<>|]/g, '_');
-  const link = document.createElement('a');
-  link.download = `${slug}_${state.exportRatio.replace(':', 'x')}.png`;
-  link.href = state.currentPreviewUrl;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  triggerBlobDownload(state.currentPreviewUrl, `${slug}_${state.exportRatio.replace(':', 'x')}.png`);
 });
 
 const nativeShareBtn = document.getElementById('nativeShareBtn');
@@ -1016,11 +1236,17 @@ nativeShareBtn.addEventListener('click', async () => {
 
   if (navigator.share) {
     try {
-      if (state.currentPreviewBlob && navigator.canShare) {
-        const slug = title.replace(/[\\/:*?"<>|]/g, '_');
-        const file = new File([state.currentPreviewBlob], `${slug}.png`, { type: 'image/png' });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({ title, text, files: [file], url: shareUrl });
+      const slug = title.replace(/[\\/:*?"<>|]/g, '_');
+      if (state.exportKind === 'video' && state.currentVideoBlob && navigator.canShare) {
+        const videoFile = new File([state.currentVideoBlob], `${slug}.mp4`, { type: 'video/mp4' });
+        if (navigator.canShare({ files: [videoFile] })) {
+          await navigator.share({ title, text, files: [videoFile] });
+          return;
+        }
+      } else if (state.exportKind === 'image' && state.currentPreviewBlob && navigator.canShare) {
+        const imgFile = new File([state.currentPreviewBlob], `${slug}.png`, { type: 'image/png' });
+        if (navigator.canShare({ files: [imgFile] })) {
+          await navigator.share({ title, text, files: [imgFile], url: shareUrl });
           return;
         }
       }
@@ -1082,6 +1308,14 @@ copyChallengeUrlBtn.addEventListener('click', () => {
 
 // --- キーボードショートカット ---
 window.addEventListener('keydown', e => {
+  if (state.isVideoGenerating) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (state.videoAbortController) state.videoAbortController.abort();
+    }
+    return;
+  }
+
   if (state.isExportModalOpen) {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1202,7 +1436,7 @@ function applyHashLoadResult() {
 function loop() {
   state.frame++;
 
-  if (!state.isArchiveOpen && !state.isTheaterOpen) {
+  if (!state.isArchiveOpen && !state.isTheaterOpen && !state.isVideoGenerating) {
     if (state.width <= 0 || state.height <= 0 || canvas.width <= 0 || canvas.height <= 0) {
       resize();
     }
@@ -1212,19 +1446,14 @@ function loop() {
 
     if (state.playback.active) {
       const pb = getPlaybackMetrics(performance.now());
-      if (!state.recorderState.recording) {
-        const capAlpha = easeOutCubic((pb.elapsed - pb.tCaptionStart) / state.playback.captionFade);
-        plateCaption.style.opacity = String(capAlpha);
-      }
+      const capAlpha = easeOutCubic((pb.elapsed - pb.tCaptionStart) / state.playback.captionFade);
+      plateCaption.style.opacity = String(capAlpha);
       if (pb.elapsed >= pb.totalDur) {
         stopPlayback(true, playbackCallbacks);
       }
     }
 
     renderToContext(ctx, state.width, state.height, getScale(), state.frame, false);
-    if (state.recorderState.recording) {
-      renderRecordingFrame();
-    }
   }
 
   requestAnimationFrame(loop);
