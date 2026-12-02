@@ -35,6 +35,8 @@ html, body {
   height: 100%;
   height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
   background-color: var(--bg-void);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -63,8 +65,13 @@ body.view-mode canvas#skyCanvas {
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border);
   border-radius: 6px;
+  touch-action: none;
   transition: opacity 0.28s cubic-bezier(0.16, 1, 0.3, 1),
               transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button {
+  touch-action: manipulation;
 }
 
 /* 左上：ハンバーガーメニュー＋ブランド統合バー */
@@ -76,6 +83,7 @@ body.view-mode canvas#skyCanvas {
   display: flex;
   align-items: center;
   gap: 10px;
+  touch-action: none;
   transition: opacity 0.28s ease;
 }
 
@@ -169,6 +177,7 @@ body.view-mode canvas#skyCanvas {
   inset: 0;
   z-index: 39;
   display: none;
+  touch-action: none;
 }
 
 .nav-backdrop.open {
@@ -291,45 +300,111 @@ body.view-mode canvas#skyCanvas {
   gap: 5px;
 }
 
+.field-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .field-label {
   font-family: var(--font-mono);
   font-size: 10px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   color: var(--text-secondary);
   text-transform: uppercase;
 }
 
-input[type="text"], textarea {
+.field-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--brass);
+}
+
+.popover-section-title {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--brass);
+}
+
+input[type="text"],
+input[type="date"],
+input[type="time"],
+select,
+textarea {
   width: 100%;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.035);
   border: 1px solid var(--border);
   border-radius: 4px;
-  padding: 7px 9px;
+  padding: 6px 8px;
   color: var(--text-primary);
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-size: 16px;
   outline: none;
   transition: border-color 0.2s;
+  color-scheme: dark;
+  touch-action: manipulation;
+}
+
+input[type="text"],
+textarea {
   user-select: text;
   -webkit-user-select: text;
 }
 
+input[type="text"] {
+  font-family: var(--font-serif);
+}
+
+input[type="date"],
+input[type="time"] {
+  font-family: var(--font-mono);
+}
+
+select option {
+  background-color: #0b0e16;
+  color: var(--text-primary);
+}
+
 textarea {
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.55;
-  min-height: 68px;
-  max-height: 140px;
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 62px;
+  max-height: 130px;
   resize: vertical;
 }
 
-input[type="text"]::placeholder, textarea::placeholder {
+input[type="text"]::placeholder,
+textarea::placeholder {
   color: var(--text-muted);
   font-size: 12px;
 }
 
-input[type="text"]:focus, textarea:focus {
+input[type="text"]:focus,
+input[type="date"]:focus,
+input[type="time"]:focus,
+select:focus,
+textarea:focus {
   border-color: var(--brass);
+}
+
+input[type="range"] {
+  width: 100%;
+  margin: 6px 0 2px;
+  accent-color: var(--brass);
+  cursor: pointer;
+  touch-action: pan-x;
 }
 
 .setting-row {
@@ -390,6 +465,7 @@ input[type="text"]:focus, textarea:focus {
   justify-content: center;
   gap: 2px;
   cursor: pointer;
+  touch-action: none;
   transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, opacity 0.28s ease, bottom 0.28s ease;
 }
 
@@ -433,6 +509,7 @@ input[type="text"]:focus, textarea:focus {
   padding: 5px 8px;
   width: max-content;
   max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  touch-action: none;
 }
 
 .dock-group {
@@ -517,6 +594,7 @@ input[type="text"]:focus, textarea:focus {
   width: min(84vw, 560px);
   padding: 6px 12px;
   border-radius: 6px;
+  touch-action: none;
   transition: bottom 0.3s cubic-bezier(0.16, 1, 0.3, 1),
               opacity 0.25s ease,
               background 0.2s ease;
@@ -607,6 +685,7 @@ body.view-mode .view-controls {
   z-index: 41;
   background: rgba(5, 7, 12, 0.42);
   display: none;
+  touch-action: none;
 }
 
 .popover-backdrop.open {
@@ -620,14 +699,15 @@ body.view-mode .view-controls {
   left: 50%;
   transform: translateX(-50%);
   z-index: 42;
-  width: min(92vw, 340px);
+  width: min(92vw, 370px);
   max-height: calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding: 14px 16px;
   display: none;
   flex-direction: column;
-  gap: 11px;
+  gap: 10px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.78);
 }
 
@@ -742,6 +822,7 @@ body.view-mode .view-controls {
   -webkit-backdrop-filter: blur(18px);
   display: none;
   flex-direction: column;
+  touch-action: none;
   padding: calc(64px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
 }
 
@@ -786,6 +867,7 @@ body.view-mode .view-controls {
   flex: 1;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   width: 100%;
 }
 
@@ -947,7 +1029,7 @@ body.view-mode .view-controls {
   font-weight: 500;
 }
 
-/* 星空シアターオーバーレイ */
+/* 星空シアターオーバーレイ＆カレンダー時計HUD */
 .theater-overlay {
   position: fixed;
   inset: 0;
@@ -955,6 +1037,7 @@ body.view-mode .view-controls {
   background: var(--bg-void);
   display: none;
   overflow: hidden;
+  touch-action: none;
 }
 
 .theater-overlay.open {
@@ -979,7 +1062,7 @@ canvas#theaterCanvas {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 24px;
+  padding: 24px 24px 120px;
   text-align: center;
   pointer-events: none;
 }
@@ -1001,6 +1084,65 @@ canvas#theaterCanvas {
   max-width: 420px;
 }
 
+.theater-hud {
+  position: fixed;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 37;
+  width: max-content;
+  max-width: calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  padding: 8px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+}
+
+.theater-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px 10px;
+}
+
+.theater-hud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.theater-hud-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.theater-hud-field input[type="date"],
+.theater-hud-field input[type="time"] {
+  height: 30px;
+  padding: 3px 7px;
+  width: auto;
+  min-width: 112px;
+  font-size: 16px;
+}
+
+.theater-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.theater-hud-meta {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* 書き出し・共有モーダル */
 .modal-backdrop {
   position: fixed;
@@ -1012,6 +1154,7 @@ canvas#theaterCanvas {
   display: none;
   align-items: center;
   justify-content: center;
+  touch-action: none;
   padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
 }
 
@@ -1051,6 +1194,7 @@ canvas#theaterCanvas {
   gap: 11px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
 }
 
 .ratio-bar {
@@ -1137,6 +1281,7 @@ canvas#theaterCanvas {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  touch-action: none;
 }
 
 .loading-backdrop.open {
@@ -1286,5 +1431,12 @@ svg.icon {
   }
   .archive-overlay {
     padding: calc(60px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+  }
+  .theater-hud {
+    padding: 6px 8px 5px;
+  }
+  .theater-hud-field input[type="date"],
+  .theater-hud-field input[type="time"] {
+    min-width: 96px;
   }
 }
