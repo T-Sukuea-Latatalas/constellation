@@ -24,7 +24,8 @@ import {
   resetViewCamera,
   clampViewPan,
   setZoomAroundScreenPoint,
-  cloneState
+  cloneState,
+  getDefaultSkyConfig
 } from './state.js';
 import {
   generateStarsFromSeed,
@@ -60,6 +61,12 @@ const scatterBtn = document.getElementById('scatterBtn');
 const marginNote = document.getElementById('marginNote');
 const nameInput = document.getElementById('constellationName');
 const storyInput = document.getElementById('constellationStory');
+const chartSeasonMonth = document.getElementById('chartSeasonMonth');
+const chartTimeInput = document.getElementById('chartTimeInput');
+const chartAltitudeInput = document.getElementById('chartAltitudeInput');
+const chartAltitudeVal = document.getElementById('chartAltitudeVal');
+const chartDirectionSelect = document.getElementById('chartDirectionSelect');
+
 const plateCaption = document.getElementById('plateCaption');
 const captionTitle = document.getElementById('captionTitle');
 const captionStory = document.getElementById('captionStory');
@@ -131,9 +138,28 @@ isMp4ExportAvailable().then(supported => {
   }
 });
 
+// iPadOS / iOS Safari の UI 上ピンチ等によるページ全体拡大を徹底抑止
+const blockBrowserGesture = e => e.preventDefault();
+document.addEventListener('gesturestart', blockBrowserGesture, { passive: false });
+document.addEventListener('gesturechange', blockBrowserGesture, { passive: false });
+document.addEventListener('gestureend', blockBrowserGesture, { passive: false });
+
+document.addEventListener('touchstart', e => {
+  if (e.touches && e.touches.length > 1) {
+    e.preventDefault();
+  }
+}, { passive: false });
+
+document.addEventListener('touchmove', e => {
+  if (e.touches && e.touches.length > 1) {
+    e.preventDefault();
+  }
+}, { passive: false });
+
 const activeTouches = new Map();
 let pinchSession = null;
-let isPanningMouse = false;
+let isPanningDrag = false;
+let canBlankPan = false;
 let panPrevPos = { x: 0, y: 0 };
 
 function dismissMarginNote() {
@@ -219,6 +245,11 @@ function setLineStyleValue(styleVal) {
 function syncAllUiFromState() {
   nameInput.value = state.name;
   storyInput.value = state.story;
+  chartSeasonMonth.value = String(state.skySeasonMonth);
+  chartTimeInput.value = state.skyTime;
+  chartAltitudeInput.value = String(state.skyAltitude);
+  chartAltitudeVal.textContent = `${state.skyAltitude}°`;
+  chartDirectionSelect.value = String(state.skyDirection);
   setGridVisible(state.showGrid);
   setLineStyleValue(state.lineStyle);
   updateCaption();
@@ -235,8 +266,12 @@ function updateCursor(isTouch) {
     canvas.style.cursor = 'default';
     return;
   }
-  if (isPanningMouse) {
+  if (isPanningDrag) {
     canvas.style.cursor = 'grabbing';
+    return;
+  }
+  if (state.mode === 'pan') {
+    canvas.style.cursor = 'grab';
     return;
   }
   if (state.mode === 'connect') {
@@ -253,6 +288,8 @@ function updateCursor(isTouch) {
 function setMode(nextMode) {
   if (state.isViewMode) return;
   state.mode = nextMode;
+  isPanningDrag = false;
+  canBlankPan = false;
   clearTransientStates();
   document.querySelectorAll('[data-mode]').forEach(b => {
     b.classList.toggle('active', b.dataset.mode === nextMode);
@@ -267,6 +304,8 @@ function clientToCanvas(clientX, clientY) {
 
 function beginPinchFromTouches() {
   clearTransientStates();
+  isPanningDrag = false;
+  canBlankPan = false;
   const pts = [...activeTouches.values()];
   if (pts.length < 2) return;
   const dx = pts[1].x - pts[0].x;
@@ -334,7 +373,8 @@ canvas.addEventListener('pointerdown', e => {
   } else {
     if (e.button === 1 || e.button === 2 || (e.button === 0 && e.altKey)) {
       e.preventDefault();
-      isPanningMouse = true;
+      isPanningDrag = true;
+      canBlankPan = false;
       panPrevPos = { x: pos.x, y: pos.y };
       clearTransientStates();
       state.activePointerId = e.pointerId;
@@ -354,11 +394,20 @@ canvas.addEventListener('pointerdown', e => {
   state.isPointerDown = true;
   state.isPointerInside = true;
   state.didMove = false;
+  canBlankPan = false;
 
   state.downPos = { x: pos.x, y: pos.y };
   state.prevPos = { x: pos.x, y: pos.y };
   state.pointerPos = { x: pos.x, y: pos.y };
   updateTelemetry();
+
+  if (state.mode === 'pan') {
+    isPanningDrag = true;
+    panPrevPos = { x: pos.x, y: pos.y };
+    state.selectedStar = null;
+    updateCursor(isTouch);
+    return;
+  }
 
   const touchStarThreshold = isTouch ? 28 : 22;
   const lineHitThreshold = isTouch ? 20 : 14;
@@ -378,6 +427,8 @@ canvas.addEventListener('pointerdown', e => {
       }
     } else {
       state.selectedStar = null;
+      canBlankPan = true;
+      panPrevPos = { x: pos.x, y: pos.y };
     }
   } else if (state.mode === 'erase') {
     state.erasePhase = 'pending';
@@ -446,14 +497,15 @@ window.addEventListener('pointermove', e => {
     if (pinchSession) return;
   }
 
-  if (isPanningMouse && e.pointerId === state.activePointerId) {
+  if (isPanningDrag && e.pointerId === state.activePointerId) {
     const s = Math.max(1, getScale() * state.viewZoom);
     state.viewPanNx -= (pos.x - panPrevPos.x) / s;
     state.viewPanNy -= (pos.y - panPrevPos.y) / s;
     clampViewPan();
     panPrevPos = { x: pos.x, y: pos.y };
+    state.pointerPos = { x: pos.x, y: pos.y };
     updateTelemetry();
-    updateCursor(false);
+    updateCursor(isTouch);
     return;
   }
 
@@ -468,6 +520,18 @@ window.addEventListener('pointermove', e => {
 
   if (state.isPointerDown && Math.hypot(pos.x - state.downPos.x, pos.y - state.downPos.y) > DRAG_THRESHOLD_PX) {
     state.didMove = true;
+    if (canBlankPan && !isPanningDrag) {
+      isPanningDrag = true;
+      const s = Math.max(1, getScale() * state.viewZoom);
+      state.viewPanNx -= (pos.x - panPrevPos.x) / s;
+      state.viewPanNy -= (pos.y - panPrevPos.y) / s;
+      clampViewPan();
+      panPrevPos = { x: pos.x, y: pos.y };
+      state.pointerPos = { x: pos.x, y: pos.y };
+      updateTelemetry();
+      updateCursor(isTouch);
+      return;
+    }
   }
 
   state.prevPos = { x: state.pointerPos.x, y: state.pointerPos.y };
@@ -484,6 +548,9 @@ window.addEventListener('pointermove', e => {
     } else if (state.mode === 'erase') {
       state.hoveredStar = null;
       state.hoveredLineIndex = findLineAt(pos.x, pos.y, 14);
+    } else {
+      state.hoveredStar = null;
+      state.hoveredLineIndex = -1;
     }
     updateCursor(isTouch);
     return;
@@ -541,16 +608,20 @@ function finishPointer(e, isCancel) {
     }
   }
 
-  if (isPanningMouse && e.pointerId === state.activePointerId) {
-    isPanningMouse = false;
+  if (isPanningDrag && e.pointerId === state.activePointerId) {
+    isPanningDrag = false;
+    canBlankPan = false;
     state.activePointerId = null;
-    updateCursor(false);
+    state.isPointerDown = false;
+    state.didMove = false;
+    updateCursor(isTouch);
     return;
   }
 
   if (!state.isPointerDown || e.pointerId !== state.activePointerId) return;
 
   clearLongPressTimer();
+  canBlankPan = false;
 
   const pos = clientToCanvas(e.clientX, e.clientY);
   state.pointerPos = { x: pos.x, y: pos.y };
@@ -625,7 +696,8 @@ window.addEventListener('pointercancel', e => finishPointer(e, true));
 window.addEventListener('blur', () => {
   activeTouches.clear();
   pinchSession = null;
-  isPanningMouse = false;
+  isPanningDrag = false;
+  canBlankPan = false;
   clearTransientStates();
   state.isPointerInside = false;
   updateCursor(state.lastPointerType !== 'mouse');
@@ -634,7 +706,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     activeTouches.clear();
     pinchSession = null;
-    isPanningMouse = false;
+    isPanningDrag = false;
+    canBlankPan = false;
     clearTransientStates();
     state.isPointerInside = false;
   }
@@ -886,6 +959,7 @@ function closeRecordPopover() {
   recordBtn.classList.remove('active');
   nameInput.blur();
   storyInput.blur();
+  chartTimeInput.blur();
 }
 
 recordBtn.addEventListener('click', () => {
@@ -985,6 +1059,29 @@ storyInput.addEventListener('input', () => {
   updateCaption();
 });
 
+chartSeasonMonth.addEventListener('change', () => {
+  state.skySeasonMonth = Math.max(1, Math.min(12, Number(chartSeasonMonth.value) || 1));
+});
+
+const onChartTimeChange = () => {
+  if (/^\d{2}:\d{2}$/.test(chartTimeInput.value)) {
+    state.skyTime = chartTimeInput.value;
+  }
+};
+chartTimeInput.addEventListener('input', onChartTimeChange);
+chartTimeInput.addEventListener('change', onChartTimeChange);
+
+chartAltitudeInput.addEventListener('input', () => {
+  const alt = Math.max(15, Math.min(85, Number(chartAltitudeInput.value) || 55));
+  state.skyAltitude = alt;
+  chartAltitudeVal.textContent = `${alt}°`;
+});
+
+chartDirectionSelect.addEventListener('change', () => {
+  const dir = Number(chartDirectionSelect.value);
+  state.skyDirection = Number.isFinite(dir) ? ((dir % 360) + 360) % 360 : 180;
+});
+
 plateCaption.addEventListener('click', () => {
   if (state.isViewMode || isModalActive()) return;
   openRecordPopover(true);
@@ -1008,6 +1105,10 @@ plateCaption.addEventListener('keydown', e => {
     window.scrollTo(0, 0);
     setTimeout(resize, 120);
   });
+});
+
+[chartTimeInput, chartSeasonMonth, chartDirectionSelect].forEach(el => {
+  el.addEventListener('blur', () => window.scrollTo(0, 0));
 });
 
 function toggleViewMode(force) {
@@ -1372,6 +1473,9 @@ window.addEventListener('keydown', e => {
   } else if (e.key === '2') {
     dismissMarginNote();
     setMode('erase');
+  } else if (e.key === '3') {
+    dismissMarginNote();
+    setMode('pan');
   } else if (e.key.toLowerCase() === 'h') {
     toggleViewMode(true);
   } else if (e.key === '0') {
@@ -1407,9 +1511,14 @@ function initInitialChart() {
     { from: 3, to: 4 },
     { from: 3, to: 5 }
   ];
+  const defSky = getDefaultSkyConfig();
   state.isolatedGuideMode = 'isolated';
   state.name = '白鳥の片翼';
   state.story = '真夜中、観測窓の隅で最後の一星が結ばれるのを待っている。';
+  state.skySeasonMonth = defSky.seasonMonth;
+  state.skyTime = defSky.time;
+  state.skyAltitude = defSky.altitude;
+  state.skyDirection = defSky.direction;
   syncAllUiFromState();
   setMode('connect');
 }
