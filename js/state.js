@@ -22,6 +22,59 @@ export const ERASER_RADIUS_PX = 22;
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4.0;
 
+export function getDefaultSkyConfig() {
+  return {
+    seasonMonth: new Date().getMonth() + 1,
+    time: '21:00',
+    altitude: 55,
+    direction: 180
+  };
+}
+
+function deterministicHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export function normalizeSkyConfig(rawSky, fallbackSeedStr = '') {
+  const def = getDefaultSkyConfig();
+  if (rawSky && typeof rawSky === 'object') {
+    const m = Math.max(1, Math.min(12, Math.round(Number(rawSky.seasonMonth) || def.seasonMonth)));
+    const timeStr = typeof rawSky.time === 'string' && /^\d{2}:\d{2}$/.test(rawSky.time)
+      ? rawSky.time
+      : def.time;
+    const alt = Math.max(15, Math.min(85, Math.round(Number(rawSky.altitude ?? def.altitude))));
+    const rawDir = Number(rawSky.direction);
+    const dir = Number.isFinite(rawDir) ? ((rawDir % 360) + 360) % 360 : def.direction;
+    return {
+      seasonMonth: m,
+      time: timeStr,
+      altitude: alt,
+      direction: dir
+    };
+  }
+
+  if (fallbackSeedStr) {
+    const h = deterministicHash(fallbackSeedStr);
+    const dirs = [90, 135, 180, 225, 270, 45, 315, 0];
+    const hourNum = 19 + (h % 5); // 19..23
+    return {
+      seasonMonth: def.seasonMonth,
+      time: `${String(hourNum).padStart(2, '0')}:00`,
+      altitude: 30 + ((h >>> 4) % 46), // 30..75
+      direction: dirs[(h >>> 10) % dirs.length]
+    };
+  }
+
+  return def;
+}
+
+const initialSky = getDefaultSkyConfig();
+
 export const state = {
   width: window.innerWidth || 1024,
   height: window.innerHeight || 768,
@@ -31,7 +84,7 @@ export const state = {
   viewPanNx: 0,
   viewPanNy: 0,
 
-  mode: 'connect', // 'connect' | 'erase'
+  mode: 'connect', // 'connect' | 'erase' | 'pan'
   showGrid: true,
   lineStyle: 'solid',
   exportKind: 'image', // 'image' | 'video'
@@ -40,6 +93,10 @@ export const state = {
 
   name: '',
   story: '',
+  skySeasonMonth: initialSky.seasonMonth,
+  skyTime: initialSky.time,
+  skyAltitude: initialSky.altitude,
+  skyDirection: initialSky.direction,
 
   stars: [],
   lines: [],
@@ -170,7 +227,7 @@ export function resetViewCamera() {
 }
 
 export function clampViewPan() {
-  const limit = 0.85;
+  const limit = 1.5;
   if (!Number.isFinite(state.viewPanNx)) state.viewPanNx = 0;
   if (!Number.isFinite(state.viewPanNy)) state.viewPanNy = 0;
   state.viewPanNx = Math.max(-limit, Math.min(limit, state.viewPanNx));
@@ -237,6 +294,10 @@ export function cloneState() {
     lines: state.lines.map(l => ({ ...l })),
     name: state.name,
     story: state.story,
+    skySeasonMonth: state.skySeasonMonth,
+    skyTime: state.skyTime,
+    skyAltitude: state.skyAltitude,
+    skyDirection: state.skyDirection,
     savedId: state.currentSavedId
   };
 }
@@ -292,6 +353,10 @@ export function undo() {
   state.lines = prev.lines;
   if (prev.name !== undefined) state.name = prev.name;
   if (prev.story !== undefined) state.story = prev.story;
+  if (prev.skySeasonMonth !== undefined) state.skySeasonMonth = prev.skySeasonMonth;
+  if (prev.skyTime !== undefined) state.skyTime = prev.skyTime;
+  if (prev.skyAltitude !== undefined) state.skyAltitude = prev.skyAltitude;
+  if (prev.skyDirection !== undefined) state.skyDirection = prev.skyDirection;
   if (prev.savedId !== undefined) state.currentSavedId = prev.savedId;
   clearTransientStates();
   return true;
