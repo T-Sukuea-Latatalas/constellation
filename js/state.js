@@ -2,10 +2,17 @@ export const STORAGE_KEY = 'caeligraph_archive_v1';
 export const SIZE_VALUES = [5.2, 3.6, 2.3];
 export const COLOR_VALUES = ['#f2f6ff', '#9ec5ff', '#ffe7ba', '#ffb88c'];
 export const GREEK_BAYER = ['α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ'];
+
 export const EXPORT_PRESETS = {
   '4:3': { w: 1600, h: 1200 },
   '4:5': { w: 1200, h: 1500 },
   '9:16': { w: 1080, h: 1920 }
+};
+
+export const VIDEO_EXPORT_PRESETS = {
+  '9:16': { w: 720, h: 1280 },
+  '4:3': { w: 1280, h: 960 },
+  '16:9': { w: 1280, h: 720 }
 };
 
 export const LONG_PRESS_MS = 420;
@@ -27,7 +34,9 @@ export const state = {
   mode: 'connect', // 'connect' | 'erase'
   showGrid: true,
   lineStyle: 'solid',
+  exportKind: 'image', // 'image' | 'video'
   exportRatio: '4:3',
+  videoRatio: '9:16',
 
   name: '',
   story: '',
@@ -72,9 +81,14 @@ export const state = {
   isRecordOpen: false,
   isCipherOpen: false,
   isExportModalOpen: false,
+  isVideoGenerating: false,
+  videoAbortController: null,
 
   currentPreviewBlob: null,
   currentPreviewUrl: null,
+  currentVideoBlob: null,
+  currentVideoUrl: null,
+  currentVideoRatioCache: null,
   frame: 0,
 
   playback: {
@@ -91,20 +105,6 @@ export const state = {
     tLinesEnd: 360,
     tCaptionStart: 540,
     totalDur: 2600
-  },
-
-  recorderState: {
-    recording: false,
-    recorder: null,
-    recCanvas: null,
-    recCtx: null,
-    recW: 0,
-    recH: 0,
-    stopTimer: null,
-    chunks: [],
-    mimeType: '',
-    ext: 'webm',
-    canceled: false
   }
 };
 
@@ -280,7 +280,8 @@ export function isModalActive() {
     state.isTheaterOpen ||
     state.isRecordOpen ||
     state.isCipherOpen ||
-    state.isExportModalOpen
+    state.isExportModalOpen ||
+    state.isVideoGenerating
   );
 }
 
