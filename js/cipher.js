@@ -5,7 +5,9 @@ import {
   clearUrlHash,
   saveHistory,
   clearTransientStates,
-  resetViewCamera
+  resetViewCamera,
+  getDefaultSkyConfig,
+  normalizeSkyConfig
 } from './state.js';
 
 export function fnv1aBytes(str) {
@@ -129,12 +131,17 @@ export function generateStarsFromSeed(seedString) {
     });
   }
 
+  const defSky = getDefaultSkyConfig();
   state.stars = generated;
   state.lines = [];
   state.currentSavedId = null;
   state.isolatedGuideMode = 'challenge';
   state.name = '';
   state.story = '';
+  state.skySeasonMonth = defSky.seasonMonth;
+  state.skyTime = defSky.time;
+  state.skyAltitude = defSky.altitude;
+  state.skyDirection = defSky.direction;
   resetViewCamera();
   clearTransientStates();
   return true;
@@ -164,6 +171,12 @@ export function buildChartShareUrl(isChallenge = false) {
     g: state.showGrid ? 1 : 0,
     ls: state.lineStyle === 'dashed' ? 1 : 0,
     ch: isChallenge ? 1 : 0,
+    sky: [
+      state.skySeasonMonth,
+      state.skyTime,
+      state.skyAltitude,
+      state.skyDirection
+    ],
     st: state.stars.map(s => [
       Math.round(s.nx * 10000) / 10000,
       Math.round(s.ny * 10000) / 10000,
@@ -201,6 +214,19 @@ export function loadFromUrlHash() {
       return { loaded: false, isChallenge: false };
     }
 
+    let rawSky = null;
+    if (Array.isArray(data.sky) && data.sky.length >= 4) {
+      rawSky = {
+        seasonMonth: data.sky[0],
+        time: data.sky[1],
+        altitude: data.sky[2],
+        direction: data.sky[3]
+      };
+    } else if (data.sky && typeof data.sky === 'object') {
+      rawSky = data.sky;
+    }
+    const sky = normalizeSkyConfig(rawSky);
+
     state.stars = parsedStars;
     state.lines = parsedLines;
     state.nextId = localNextId;
@@ -208,6 +234,10 @@ export function loadFromUrlHash() {
     state.currentSavedId = null;
     state.name = typeof data.n === 'string' ? data.n.slice(0, 28) : '';
     state.story = typeof data.s === 'string' ? data.s : '';
+    state.skySeasonMonth = sky.seasonMonth;
+    state.skyTime = sky.time;
+    state.skyAltitude = sky.altitude;
+    state.skyDirection = sky.direction;
     state.showGrid = data.g !== 0;
     state.lineStyle = data.ls === 1 ? 'dashed' : 'solid';
     resetViewCamera();
