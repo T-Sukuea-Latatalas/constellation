@@ -579,4 +579,72 @@ export function initTheater(overlay, canvas, empty) {
   }
 
   if (resetBtnEl) {
-    resetBtnEl.addEventListener('click', ()
+    resetBtnEl.addEventListener('click', () => {
+      isTimePlaying = false;
+      viewDateStr = getLocalTodayStr();
+      viewHourFloat = 21;
+      syncHudInputs(true);
+    });
+  }
+}
+
+export function resizeTheater() {
+  if (!overlayEl || !canvasEl || !state.isTheaterOpen) return;
+  const rect = overlayEl.getBoundingClientRect();
+  const nextW = Math.max(1, Math.round(rect.width || window.innerWidth));
+  const nextH = Math.max(1, Math.round(rect.height || window.innerHeight));
+  const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (nextW === tWidth && nextH === tHeight && nextDpr === tDpr) {
+    return;
+  }
+
+  tWidth = nextW;
+  tHeight = nextH;
+  tDpr = nextDpr;
+
+  canvasEl.width = Math.round(tWidth * tDpr);
+  canvasEl.height = Math.round(tHeight * tDpr);
+  tCtx.setTransform(tDpr, 0, 0, tDpr, 0, 0);
+}
+
+export function openTheater() {
+  if (!overlayEl) return;
+  state.isTheaterOpen = true;
+  overlayEl.classList.add('open');
+
+  twinkleTime = 0;
+  isTimePlaying = false;
+  lastUiSyncTime = -1;
+  viewDateStr = getLocalTodayStr();
+  viewHourFloat = 21;
+  syncHudInputs(true);
+
+  buildPreparedConstellations(readArchiveList());
+
+  const rect = overlayEl.getBoundingClientRect();
+  tWidth = Math.max(1, Math.round(rect.width || window.innerWidth));
+  tHeight = Math.max(1, Math.round(rect.height || window.innerHeight));
+  tDpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvasEl.width = Math.round(tWidth * tDpr);
+  canvasEl.height = Math.round(tHeight * tDpr);
+  tCtx.setTransform(tDpr, 0, 0, tDpr, 0, 0);
+
+  lastTimeMs = performance.now();
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(theaterLoop);
+}
+
+export function closeTheater() {
+  if (!overlayEl) return;
+  state.isTheaterOpen = false;
+  isTimePlaying = false;
+  overlayEl.classList.remove('open');
+  preparedConstellations = [];
+  tWidth = 0;
+  tHeight = 0;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
