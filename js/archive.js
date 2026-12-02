@@ -6,7 +6,8 @@ import {
   clearUrlHash,
   clearTransientStates,
   resetViewCamera,
-  formatArchiveDate
+  formatArchiveDate,
+  normalizeSkyConfig
 } from './state.js';
 import { decodeRecordStarsAndLines } from './cipher.js';
 import { renderArchiveThumbnail } from './renderer.js';
@@ -39,11 +40,18 @@ export function saveCurrentChartToArchive(onBadgeUpdate) {
   const list = readArchiveList();
   const idToIdx = new Map(state.stars.map((s, idx) => [s.id, idx]));
   const now = Date.now();
+  const sky = normalizeSkyConfig({
+    seasonMonth: state.skySeasonMonth,
+    time: state.skyTime,
+    altitude: state.skyAltitude,
+    direction: state.skyDirection
+  });
 
   const recordPayload = {
     id: state.currentSavedId || `chart_${now}_${Math.random().toString(36).slice(2, 7)}`,
     name: state.name.trim(),
     story: state.story.trim(),
+    sky,
     stars: state.stars.map(s => [
       Math.round(s.nx * 10000) / 10000,
       Math.round(s.ny * 10000) / 10000,
@@ -78,6 +86,8 @@ export function saveCurrentChartToArchive(onBadgeUpdate) {
 export function loadArchiveRecord(record) {
   clearUrlHash();
   const { parsedStars, parsedLines, localNextId } = decodeRecordStarsAndLines(record.stars, record.lines);
+  const sky = normalizeSkyConfig(record.sky, record.id);
+
   state.stars = parsedStars;
   state.lines = parsedLines;
   state.nextId = localNextId;
@@ -86,6 +96,10 @@ export function loadArchiveRecord(record) {
   state.isolatedGuideMode = 'none';
   state.name = typeof record.name === 'string' ? record.name : '';
   state.story = typeof record.story === 'string' ? record.story : '';
+  state.skySeasonMonth = sky.seasonMonth;
+  state.skyTime = sky.time;
+  state.skyAltitude = sky.altitude;
+  state.skyDirection = sky.direction;
   state.showGrid = record.showGrid !== false;
   state.lineStyle = record.lineStyle === 'dashed' ? 'dashed' : 'solid';
   resetViewCamera();
