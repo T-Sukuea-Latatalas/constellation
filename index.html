@@ -140,7 +140,7 @@
       <svg class="icon" id="replayIcon" viewBox="0 0 16 16"><path d="M5 3.5l7 4.5-7 4.5z"/></svg>
       <span class="label-text" id="replayLabel">観測再生</span>
     </button>
-    <button class="tool-btn show-label" id="recordVideoBtn" type="button" title="観測再生を動画として録画保存" style="display:none;">
+    <button class="tool-btn show-label" id="recordVideoBtn" type="button" title="観測再生をMP4動画として保存">
       <span class="rec-dot"></span>
       <span class="label-text" id="recordLabel">動画保存</span>
     </button>
@@ -225,14 +225,22 @@
 
   <!-- 星図版プレビュー＆共有モーダル -->
   <div class="modal-backdrop" id="exportModalBackdrop">
-    <div class="chrome export-modal" id="exportModal" role="dialog" aria-modal="true" aria-label="星図版プレビュー">
+    <div class="chrome export-modal" id="exportModal" role="dialog" aria-modal="true" aria-label="書き出し・共有">
       <div class="modal-header">
-        <span class="modal-title">PLATE PREVIEW / 星図版 書き出し・共有</span>
+        <span class="modal-title">PLATE PREVIEW / 書き出し・共有</span>
         <button class="close-icon-btn" id="closeExportModalBtn" type="button" aria-label="閉じる">
           <svg class="icon" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>
       </div>
       <div class="modal-body">
+        <div class="ratio-bar">
+          <span class="ratio-label">OUTPUT / 書き出し形式</span>
+          <div class="seg-control" id="exportKindToggle">
+            <button class="seg-btn active" data-kind="image" type="button">星図版 (PNG)</button>
+            <button class="seg-btn" data-kind="video" type="button">観測動画 (MP4)</button>
+          </div>
+        </div>
+
         <div class="ratio-bar">
           <span class="ratio-label">FORMAT / 比率選択</span>
           <div class="seg-control" id="ratioToggle">
@@ -240,17 +248,24 @@
             <button class="seg-btn" data-ratio="4:5" type="button">4:5 標本</button>
             <button class="seg-btn" data-ratio="9:16" type="button">9:16 天球</button>
           </div>
+          <div class="seg-control" id="videoRatioToggle" style="display:none;">
+            <button class="seg-btn active" data-ratio="9:16" type="button">9:16 縦長</button>
+            <button class="seg-btn" data-ratio="4:3" type="button">4:3 額装</button>
+            <button class="seg-btn" data-ratio="16:9" type="button">16:9 横長</button>
+          </div>
         </div>
 
         <div class="preview-stage">
           <img id="exportPreviewImg" alt="生成された星図版プレビュー">
-          <span class="preview-hint">画像は長押し／右クリックからも保存できます</span>
+          <video id="exportPreviewVideo" controls playsinline autoplay loop muted style="display:none;"></video>
+          <div class="preview-error" id="exportPreviewError" style="display:none;"></div>
+          <span class="preview-hint" id="exportPreviewHint">画像は長押し／右クリックからも保存できます</span>
         </div>
 
         <div class="modal-actions-grid">
           <button class="btn-primary" id="downloadPlateBtn" type="button">
             <svg class="icon" viewBox="0 0 16 16"><path d="M8 2.5v7.5M5 7.5l3 3 3-3M3 12.5h10"/></svg>
-            <span>画像を保存</span>
+            <span id="downloadPlateLabel">画像を保存</span>
           </button>
           <button class="btn-secondary" id="nativeShareBtn" type="button">
             <svg class="icon" viewBox="0 0 16 16"><circle cx="12" cy="3.5" r="1.5"/><circle cx="4" cy="8" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M5.4 7.2l5.2-2.9M5.4 8.8l5.2 2.9"/></svg>
@@ -266,6 +281,29 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MP4動画変換ロード画面 -->
+  <div class="loading-backdrop" id="videoLoadingBackdrop" role="dialog" aria-modal="true" aria-label="動画変換中">
+    <div class="chrome loading-card">
+      <div class="loading-ring" aria-hidden="true">
+        <svg viewBox="0 0 48 48">
+          <circle class="ring-track" cx="24" cy="24" r="20"/>
+          <circle class="ring-arc" cx="24" cy="24" r="20"/>
+          <circle cx="24" cy="24" r="2.2" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <p class="loading-title">ENCODING MP4 / 観測動画を生成中</p>
+      <p class="loading-status" id="videoLoadingStatus">天球のフレームを準備しています…</p>
+      <div class="loading-bar-track">
+        <div class="loading-bar-fill" id="videoLoadingBar"></div>
+      </div>
+      <div class="loading-meta">
+        <span id="videoLoadingPercent">0%</span>
+        <span id="videoLoadingRatio">9:16 MP4</span>
+      </div>
+      <button class="btn-secondary loading-cancel-btn" id="cancelVideoGenBtn" type="button">中断する</button>
     </div>
   </div>
 
