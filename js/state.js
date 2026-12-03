@@ -27,7 +27,7 @@ export function getDefaultSkyConfig() {
     seasonMonth: new Date().getMonth() + 1,
     time: '21:00',
     altitude: 55,
-    direction: 180
+    rotation: 0
   };
 }
 
@@ -40,6 +40,14 @@ function deterministicHash(str) {
   return h >>> 0;
 }
 
+function normalizeRotationDeg(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 0;
+  let deg = ((n % 360) + 360) % 360;
+  if (deg > 180) deg -= 360;
+  return Math.max(-180, Math.min(180, Math.round(deg)));
+}
+
 export function normalizeSkyConfig(rawSky, fallbackSeedStr = '') {
   const def = getDefaultSkyConfig();
   if (rawSky && typeof rawSky === 'object') {
@@ -48,25 +56,25 @@ export function normalizeSkyConfig(rawSky, fallbackSeedStr = '') {
       ? rawSky.time
       : def.time;
     const alt = Math.max(15, Math.min(85, Math.round(Number(rawSky.altitude ?? def.altitude))));
-    const rawDir = Number(rawSky.direction);
-    const dir = Number.isFinite(rawDir) ? ((rawDir % 360) + 360) % 360 : def.direction;
+    const rot = rawSky.rotation !== undefined
+      ? normalizeRotationDeg(rawSky.rotation)
+      : 0;
     return {
       seasonMonth: m,
       time: timeStr,
       altitude: alt,
-      direction: dir
+      rotation: rot
     };
   }
 
   if (fallbackSeedStr) {
     const h = deterministicHash(fallbackSeedStr);
-    const dirs = [90, 135, 180, 225, 270, 45, 315, 0];
     const hourNum = 19 + (h % 5); // 19..23
     return {
       seasonMonth: def.seasonMonth,
       time: `${String(hourNum).padStart(2, '0')}:00`,
-      altitude: 30 + ((h >>> 4) % 46), // 30..75
-      direction: dirs[(h >>> 10) % dirs.length]
+      altitude: 25 + ((h >>> 4) % 51), // 25..75
+      rotation: 0
     };
   }
 
@@ -96,7 +104,7 @@ export const state = {
   skySeasonMonth: initialSky.seasonMonth,
   skyTime: initialSky.time,
   skyAltitude: initialSky.altitude,
-  skyDirection: initialSky.direction,
+  skyRotation: initialSky.rotation,
 
   stars: [],
   lines: [],
@@ -297,7 +305,7 @@ export function cloneState() {
     skySeasonMonth: state.skySeasonMonth,
     skyTime: state.skyTime,
     skyAltitude: state.skyAltitude,
-    skyDirection: state.skyDirection,
+    skyRotation: state.skyRotation,
     savedId: state.currentSavedId
   };
 }
@@ -356,7 +364,7 @@ export function undo() {
   if (prev.skySeasonMonth !== undefined) state.skySeasonMonth = prev.skySeasonMonth;
   if (prev.skyTime !== undefined) state.skyTime = prev.skyTime;
   if (prev.skyAltitude !== undefined) state.skyAltitude = prev.skyAltitude;
-  if (prev.skyDirection !== undefined) state.skyDirection = prev.skyDirection;
+  if (prev.skyRotation !== undefined) state.skyRotation = prev.skyRotation;
   if (prev.savedId !== undefined) state.currentSavedId = prev.savedId;
   clearTransientStates();
   return true;
