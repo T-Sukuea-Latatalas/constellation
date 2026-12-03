@@ -119,7 +119,7 @@
     <div class="dock-sep"></div>
 
     <div class="dock-group">
-      <button class="tool-btn show-label" id="recordBtn" type="button" title="星図の記録（星座名・覚え書き・天球位置・表示設定）">
+      <button class="tool-btn show-label" id="recordBtn" type="button" title="星図の記録（星座名・覚え書き・南中位置・表示設定）">
         <svg class="icon" viewBox="0 0 16 16"><path d="M3 2.5h10v11H3z"/><path d="M5.5 6h5M5.5 8.5h5M5.5 11h3"/></svg>
         <span class="label-text">記録</span>
       </button>
@@ -168,12 +168,12 @@
     </div>
   </section>
 
-  <!-- 星空シアター（天球連動表示＋カレンダー＆時計） -->
+  <!-- 星空シアター（南の空＋カレンダー＆時計） -->
   <section class="theater-overlay" id="theaterOverlay" role="dialog" aria-modal="true" aria-label="星空シアター">
     <canvas id="theaterCanvas"></canvas>
     <div class="theater-empty" id="theaterEmpty" style="display:none;">
       <p class="theater-empty-title">書庫に収められた星座がまだありません</p>
-      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると天球の正しい位置に星座が現れます</p>
+      <p class="theater-empty-sub">左上のメニューから編集画面へ進み、星図を保存すると南の空に星座が巡ります</p>
     </div>
 
     <div class="chrome theater-hud" id="theaterHud" aria-label="観測日時コントロール">
@@ -197,11 +197,11 @@
           </button>
         </div>
       </div>
-      <div class="theater-hud-meta" id="theaterVisibleInfo">35°N · VISIBLE 0 / 0</div>
+      <div class="theater-hud-meta" id="theaterVisibleInfo">35°N SOUTH SKY · VISIBLE 0 / 0</div>
     </div>
   </section>
 
-  <!-- 製図の記録・天球設定・表示設定ポップオーバー -->
+  <!-- 製図の記録・南中設定・表示設定ポップオーバー -->
   <div class="popover-backdrop" id="recordBackdrop"></div>
   <aside class="chrome record-popover" id="recordPopover" role="dialog" aria-label="星図の記録">
     <div class="popover-head">
@@ -219,7 +219,7 @@
       <textarea id="constellationStory" placeholder="星図に添える覚え書き"></textarea>
     </div>
 
-    <div class="popover-section-title">CELESTIAL POSITION / 出現する天球位置</div>
+    <div class="popover-section-title">CULMINATION / 南中する季節・時間・見え方</div>
     <div class="field-grid-2">
       <div class="field">
         <label class="field-label" for="chartSeasonMonth">Season / 見られる季節</label>
@@ -239,30 +239,24 @@
         </select>
       </div>
       <div class="field">
-        <label class="field-label" for="chartTimeInput">Time / 見られる時間</label>
+        <label class="field-label" for="chartTimeInput">Time / 南中する時間</label>
         <input type="time" id="chartTimeInput" value="21:00">
       </div>
     </div>
     <div class="field-grid-2">
       <div class="field">
-        <label class="field-label" for="chartDirectionSelect">Direction / 向き（方角）</label>
-        <select id="chartDirectionSelect">
-          <option value="0">北（N）</option>
-          <option value="45">北東（NE）</option>
-          <option value="90">東（E）</option>
-          <option value="135">南東（SE）</option>
-          <option value="180" selected>南（S）</option>
-          <option value="225">南西（SW）</option>
-          <option value="270">西（W）</option>
-          <option value="315">北西（NW）</option>
-        </select>
-      </div>
-      <div class="field">
         <div class="field-label-row">
-          <label class="field-label" for="chartAltitudeInput">Altitude / 高度</label>
+          <label class="field-label" for="chartAltitudeInput">Altitude / 南中高度</label>
           <span class="field-val" id="chartAltitudeVal">55°</span>
         </div>
         <input type="range" id="chartAltitudeInput" min="15" max="85" step="1" value="55">
+      </div>
+      <div class="field">
+        <div class="field-label-row">
+          <label class="field-label" for="chartRotationInput">Rotation / 向き（回転）</label>
+          <span class="field-val" id="chartRotationVal">0°</span>
+        </div>
+        <input type="range" id="chartRotationInput" min="-180" max="180" step="5" value="0">
       </div>
     </div>
 
