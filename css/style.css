@@ -1063,7 +1063,7 @@ canvas#theaterCanvas {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 24px 24px 120px;
+  padding: 24px 24px 160px;
   text-align: center;
   pointer-events: none;
 }
@@ -1096,7 +1096,7 @@ canvas#theaterCanvas {
   padding: 8px 12px 6px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
 }
 
@@ -1106,6 +1106,15 @@ canvas#theaterCanvas {
   align-items: flex-end;
   justify-content: center;
   gap: 8px 10px;
+}
+
+.theater-hud-speed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding-top: 2px;
 }
 
 .theater-hud-field {
