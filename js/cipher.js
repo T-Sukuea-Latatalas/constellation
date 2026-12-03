@@ -141,7 +141,7 @@ export function generateStarsFromSeed(seedString) {
   state.skySeasonMonth = defSky.seasonMonth;
   state.skyTime = defSky.time;
   state.skyAltitude = defSky.altitude;
-  state.skyDirection = defSky.direction;
+  state.skyRotation = defSky.rotation;
   resetViewCamera();
   clearTransientStates();
   return true;
@@ -175,7 +175,7 @@ export function buildChartShareUrl(isChallenge = false) {
       state.skySeasonMonth,
       state.skyTime,
       state.skyAltitude,
-      state.skyDirection
+      state.skyRotation
     ],
     st: state.stars.map(s => [
       Math.round(s.nx * 10000) / 10000,
@@ -220,7 +220,7 @@ export function loadFromUrlHash() {
         seasonMonth: data.sky[0],
         time: data.sky[1],
         altitude: data.sky[2],
-        direction: data.sky[3]
+        rotation: data.sky[3]
       };
     } else if (data.sky && typeof data.sky === 'object') {
       rawSky = data.sky;
@@ -237,7 +237,7 @@ export function loadFromUrlHash() {
     state.skySeasonMonth = sky.seasonMonth;
     state.skyTime = sky.time;
     state.skyAltitude = sky.altitude;
-    state.skyDirection = sky.direction;
+    state.skyRotation = sky.rotation;
     state.showGrid = data.g !== 0;
     state.lineStyle = data.ls === 1 ? 'dashed' : 'solid';
     resetViewCamera();
