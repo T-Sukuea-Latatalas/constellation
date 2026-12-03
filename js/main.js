@@ -65,7 +65,8 @@ const chartSeasonMonth = document.getElementById('chartSeasonMonth');
 const chartTimeInput = document.getElementById('chartTimeInput');
 const chartAltitudeInput = document.getElementById('chartAltitudeInput');
 const chartAltitudeVal = document.getElementById('chartAltitudeVal');
-const chartDirectionSelect = document.getElementById('chartDirectionSelect');
+const chartRotationInput = document.getElementById('chartRotationInput');
+const chartRotationVal = document.getElementById('chartRotationVal');
 
 const plateCaption = document.getElementById('plateCaption');
 const captionTitle = document.getElementById('captionTitle');
@@ -242,6 +243,10 @@ function setLineStyleValue(styleVal) {
   });
 }
 
+function formatRotationLabel(deg) {
+  return deg > 0 ? `+${deg}°` : `${deg}°`;
+}
+
 function syncAllUiFromState() {
   nameInput.value = state.name;
   storyInput.value = state.story;
@@ -249,7 +254,8 @@ function syncAllUiFromState() {
   chartTimeInput.value = state.skyTime;
   chartAltitudeInput.value = String(state.skyAltitude);
   chartAltitudeVal.textContent = `${state.skyAltitude}°`;
-  chartDirectionSelect.value = String(state.skyDirection);
+  chartRotationInput.value = String(state.skyRotation);
+  chartRotationVal.textContent = formatRotationLabel(state.skyRotation);
   setGridVisible(state.showGrid);
   setLineStyleValue(state.lineStyle);
   updateCaption();
@@ -1077,9 +1083,10 @@ chartAltitudeInput.addEventListener('input', () => {
   chartAltitudeVal.textContent = `${alt}°`;
 });
 
-chartDirectionSelect.addEventListener('change', () => {
-  const dir = Number(chartDirectionSelect.value);
-  state.skyDirection = Number.isFinite(dir) ? ((dir % 360) + 360) % 360 : 180;
+chartRotationInput.addEventListener('input', () => {
+  const rot = Math.max(-180, Math.min(180, Math.round(Number(chartRotationInput.value) || 0)));
+  state.skyRotation = rot;
+  chartRotationVal.textContent = formatRotationLabel(rot);
 });
 
 plateCaption.addEventListener('click', () => {
@@ -1107,7 +1114,7 @@ plateCaption.addEventListener('keydown', e => {
   });
 });
 
-[chartTimeInput, chartSeasonMonth, chartDirectionSelect].forEach(el => {
+[chartTimeInput, chartSeasonMonth].forEach(el => {
   el.addEventListener('blur', () => window.scrollTo(0, 0));
 });
 
@@ -1240,7 +1247,7 @@ async function refreshVideoPreview() {
       return;
     }
     console.warn('Video preview generation failed:', err);
-    showPreviewError('お使いのブラウザはMP4動画の書き出しに対応していません。Chrome / Edge / Safari 等の最新ブラウザをお試しください。');
+    showPreviewError('お使いのブラウザはMP4動画の書き出しに対応していません。Chrome / Edge / Safari 等の最新ブラウザでお試しください。');
   }
 }
 
@@ -1518,7 +1525,7 @@ function initInitialChart() {
   state.skySeasonMonth = defSky.seasonMonth;
   state.skyTime = defSky.time;
   state.skyAltitude = defSky.altitude;
-  state.skyDirection = defSky.direction;
+  state.skyRotation = defSky.rotation;
   syncAllUiFromState();
   setMode('connect');
 }
