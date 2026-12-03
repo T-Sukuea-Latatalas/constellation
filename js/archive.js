@@ -44,7 +44,7 @@ export function saveCurrentChartToArchive(onBadgeUpdate) {
     seasonMonth: state.skySeasonMonth,
     time: state.skyTime,
     altitude: state.skyAltitude,
-    direction: state.skyDirection
+    rotation: state.skyRotation
   });
 
   const recordPayload = {
@@ -99,7 +99,7 @@ export function loadArchiveRecord(record) {
   state.skySeasonMonth = sky.seasonMonth;
   state.skyTime = sky.time;
   state.skyAltitude = sky.altitude;
-  state.skyDirection = sky.direction;
+  state.skyRotation = sky.rotation;
   state.showGrid = record.showGrid !== false;
   state.lineStyle = record.lineStyle === 'dashed' ? 'dashed' : 'solid';
   resetViewCamera();
