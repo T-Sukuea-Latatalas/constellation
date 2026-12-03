@@ -41,6 +41,8 @@ let lastUiSyncTime = -1;
 let preparedConstellations = [];
 let bgSkyStars = [];
 let milkyWayDust = [];
+let renderedHits = [];
+let hoveredConstellationId = null;
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -96,32 +98,12 @@ function calcLstDeg(doy, hourFloat) {
   return ((raw % 360) + 360) % 360;
 }
 
-// 地平座標 (alt, az) + 地方恒星時 -> 赤道座標 (RA, Dec)
-function altAzToRaDec(altDeg, azDeg, lstDeg) {
-  const alt = altDeg * DEG2RAD;
-  const az = azDeg * DEG2RAD;
-  const sinAlt = Math.sin(alt);
-  const cosAlt = Math.cos(alt);
-  const cosAz = Math.cos(az);
-  const sinAz = Math.sin(az);
-
-  const sinDec = clamp(SIN_PHI * sinAlt + COS_PHI * cosAlt * cosAz, -1, 1);
-  const decRad = Math.asin(sinDec);
-
-  const y = -cosAlt * sinAz;
-  const x = COS_PHI * sinAlt - SIN_PHI * cosAlt * cosAz;
-  const hourAngleDeg = Math.atan2(y, x) * RAD2DEG;
-  const raDeg = ((lstDeg - hourAngleDeg) % 360 + 360) % 360;
-
-  return { raDeg, decDeg: decRad * RAD2DEG };
-}
-
-// 赤道座標 (RA, Dec) + 地方恒星時 -> 地平座標 (alt, az)
+// 赤道座標 (RA, Dec) + 地方恒星時 -> 地平座標 (alt, az) と時角
 function raDecToAltAz(raDeg, decDeg, lstDeg) {
-  const dec = decDeg * DEG2RAD;
+  const decRad = decDeg * DEG2RAD;
   const hourAngleRad = (lstDeg - raDeg) * DEG2RAD;
-  const sinDec = Math.sin(dec);
-  const cosDec = Math.cos(dec);
+  const sinDec = Math.sin(decRad);
+  const cosDec = Math.cos(decRad);
   const cosH = Math.cos(hourAngleRad);
   const sinH = Math.sin(hourAngleRad);
 
@@ -132,7 +114,11 @@ function raDecToAltAz(raDeg, decDeg, lstDeg) {
   const x = COS_PHI * sinDec - SIN_PHI * cosDec * cosH;
   const azDeg = ((Math.atan2(y, x) * RAD2DEG) % 360 + 360) % 360;
 
-  return { altDeg: altRad * RAD2DEG, azDeg };
+  return {
+    altDeg: altRad * RAD2DEG,
+    azDeg,
+    hourAngleRad
+  };
 }
 
 function initDeterministicCelestialBackdrop() {
@@ -140,7 +126,7 @@ function initDeterministicCelestialBackdrop() {
   const tints = ['#ffffff', '#dce8ff', '#fff0db', '#cfd9eb'];
 
   bgSkyStars = [];
-  for (let i = 0; i < 320; i++) {
+  for (let i = 0; i < 360; i++) {
     const raDeg = rng() * 360;
     const u = rng() * 2 - 1;
     const decDeg = Math.asin(u) * RAD2DEG;
@@ -155,7 +141,6 @@ function initDeterministicCelestialBackdrop() {
     });
   }
 
-  // 天の川帯（銀河赤道付近の固定座標帯）
   milkyWayDust = [];
   const galPoleRa = 192.86 * DEG2RAD;
   const galPoleDec = 27.13 * DEG2RAD;
@@ -170,7 +155,7 @@ function initDeterministicCelestialBackdrop() {
     milkyWayDust.push({
       raDeg,
       decDeg: decRad * RAD2DEG,
-      sizeRatio: 0.10 + rng() * 0.10,
+      sizeRatio: 0.12 + rng() * 0.10,
       alpha: 0.015 + rng() * 0.02
     });
   }
@@ -203,10 +188,11 @@ function buildPreparedConstellations(records) {
     const normRadius = Math.max(0.08, maxDist);
 
     const sky = normalizeSkyConfig(rec.sky, rec.id);
-    const birthDoy = MONTH_MID_DOY[sky.seasonMonth] ?? 15;
+    const birthDoy = MONTH_MID_DOY[sky.seasonMonth] ?? 14;
     const birthHour = parseTimeStrToHourFloat(sky.time);
-    const birthLstDeg = calcLstDeg(birthDoy, birthHour);
-    const eqCoord = altAzToRaDec(sky.altitude, sky.direction, birthLstDeg);
+    // 設定された季節・時刻にちょうど南中（時角 H=0）になる赤経と、設定高度で南中する赤緯
+    const raDeg = calcLstDeg(birthDoy, birthHour);
+    const decDeg = sky.altitude - (90 - OBSERVER_LAT_DEG);
 
     prepared.push({
       id: rec.id,
@@ -218,8 +204,8 @@ function buildPreparedConstellations(records) {
       centerNy,
       normRadius,
       sky,
-      raDeg: eqCoord.raDeg,
-      decDeg: eqCoord.decDeg
+      raDeg,
+      decDeg
     });
   }
 
@@ -229,31 +215,37 @@ function buildPreparedConstellations(records) {
   }
 }
 
-function getDomeMetrics() {
+function getSouthSkyMetrics() {
   const isMobile = tWidth <= 640;
-  const topMargin = isMobile ? 56 : 64;
-  let bottomMargin = isMobile ? 124 : 108;
+  const zenithY = isMobile ? 62 : 70;
+  let horizonY = tHeight - (isMobile ? 132 : 114);
   if (hudEl) {
     const rect = hudEl.getBoundingClientRect();
     if (rect.height > 0 && rect.top > 0) {
-      bottomMargin = Math.max(88, tHeight - rect.top + 16);
+      horizonY = Math.max(zenithY + 140, rect.top - 26);
     }
   }
-  const sideMargin = isMobile ? 18 : 30;
-  const availW = Math.max(140, tWidth - sideMargin * 2);
-  const availH = Math.max(140, tHeight - topMargin - bottomMargin);
-  const radius = Math.min(availW, availH) * 0.5;
-  const cx = tWidth * 0.5;
-  const cy = topMargin + availH * 0.5;
-  return { cx, cy, radius };
+  const sidePad = isMobile ? 22 : 44;
+  const usableHalfW = Math.max(120, tWidth * 0.5 - sidePad);
+  const skyHeight = Math.max(120, horizonY - zenithY);
+  return {
+    cx: tWidth * 0.5,
+    zenithY,
+    horizonY,
+    usableHalfW,
+    skyHeight
+  };
 }
 
-function projectAltAz(altDeg, azDeg, dome) {
-  const rho = (90 - altDeg) / 90;
+function projectSouthSky(altDeg, azDeg, view) {
+  const altRad = altDeg * DEG2RAD;
   const azRad = azDeg * DEG2RAD;
+  const xSky = -Math.cos(altRad) * Math.sin(azRad); // 東(-1) .. 南(0) .. 西(+1)
+  const zSky = -Math.cos(altRad) * Math.cos(azRad); // 南側(>0) / 北側(<0)
   return {
-    x: dome.cx - dome.radius * rho * Math.sin(azRad),
-    y: dome.cy - dome.radius * rho * Math.cos(azRad)
+    x: view.cx + xSky * view.usableHalfW,
+    y: view.horizonY - (altDeg / 90) * view.skyHeight,
+    zSky
   };
 }
 
@@ -281,7 +273,6 @@ function drawTheaterFrame(dt) {
   twinkleTime += dt;
 
   if (isTimePlaying) {
-    // 1秒あたり約20分（0.333時間）進行
     viewHourFloat += dt * 0.35;
     if (viewHourFloat >= 24) {
       const addDays = Math.floor(viewHourFloat / 24);
@@ -296,42 +287,29 @@ function drawTheaterFrame(dt) {
 
   const curDoy = dateStrToDoy(viewDateStr);
   const curLstDeg = calcLstDeg(curDoy, viewHourFloat);
-  const dome = getDomeMetrics();
+  const view = getSouthSkyMetrics();
 
-  // 背景夜空グラデーション
-  const bg = tCtx.createRadialGradient(
-    dome.cx, dome.cy, 0,
-    dome.cx, dome.cy, Math.max(tWidth, tHeight) * 0.85
-  );
-  bg.addColorStop(0, '#0d1424');
-  bg.addColorStop(0.58, '#070a12');
-  bg.addColorStop(1, '#040508');
+  // 夜空背景グラデーション
+  const bg = tCtx.createLinearGradient(0, 0, 0, view.horizonY);
+  bg.addColorStop(0, '#04060b');
+  bg.addColorStop(0.55, '#090e1a');
+  bg.addColorStop(1, '#101829');
   tCtx.fillStyle = bg;
   tCtx.fillRect(0, 0, tWidth, tHeight);
 
-  // 全天円盤のクリッピング領域内描画（背景星・天の川・天球グリッド）
+  // 地平線より上の空をクリッピングしてガイド・背景星・天の川を描画
   tCtx.save();
   tCtx.beginPath();
-  tCtx.arc(dome.cx, dome.cy, dome.radius, 0, Math.PI * 2);
+  tCtx.rect(0, 0, tWidth, view.horizonY);
   tCtx.clip();
 
-  // 淡い全天盤面の夜空濃淡
-  const domeBg = tCtx.createRadialGradient(
-    dome.cx, dome.cy, 0,
-    dome.cx, dome.cy, dome.radius
-  );
-  domeBg.addColorStop(0, 'rgba(18, 28, 48, 0.42)');
-  domeBg.addColorStop(0.75, 'rgba(9, 14, 24, 0.22)');
-  domeBg.addColorStop(1, 'rgba(4, 6, 12, 0.45)');
-  tCtx.fillStyle = domeBg;
-  tCtx.fillRect(dome.cx - dome.radius, dome.cy - dome.radius, dome.radius * 2, dome.radius * 2);
-
-  // 天の川帯
+  // 天の川帯（南の空側）
   for (const d of milkyWayDust) {
     const posAltAz = raDecToAltAz(d.raDeg, d.decDeg, curLstDeg);
     if (posAltAz.altDeg < -6) continue;
-    const p = projectAltAz(posAltAz.altDeg, posAltAz.azDeg, dome);
-    const r = dome.radius * d.sizeRatio;
+    const p = projectSouthSky(posAltAz.altDeg, posAltAz.azDeg, view);
+    if (p.zSky < -0.1) continue;
+    const r = Math.min(tWidth, view.skyHeight) * d.sizeRatio;
     const g = tCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
     g.addColorStop(0, `rgba(140, 178, 238, ${d.alpha})`);
     g.addColorStop(1, 'rgba(140, 178, 238, 0)');
@@ -341,92 +319,119 @@ function drawTheaterFrame(dt) {
     tCtx.fill();
   }
 
-  // 高度 30° / 60° ガイド円と十字方位軸
-  tCtx.strokeStyle = 'rgba(180, 200, 235, 0.06)';
+  // 高度 30° / 60° ガイド弧＆真南子午線ガイド
+  tCtx.strokeStyle = 'rgba(180, 200, 235, 0.045)';
   tCtx.lineWidth = 0.85;
   for (const alt of [30, 60]) {
+    const y = view.horizonY - (alt / 90) * view.skyHeight;
     tCtx.beginPath();
-    tCtx.arc(dome.cx, dome.cy, dome.radius * ((90 - alt) / 90), 0, Math.PI * 2);
+    tCtx.moveTo(0, y);
+    tCtx.lineTo(tWidth, y);
     tCtx.stroke();
   }
+  tCtx.strokeStyle = 'rgba(212, 180, 131, 0.06)';
+  tCtx.setLineDash([4, 6]);
   tCtx.beginPath();
-  tCtx.moveTo(dome.cx - dome.radius, dome.cy);
-  tCtx.lineTo(dome.cx + dome.radius, dome.cy);
-  tCtx.moveTo(dome.cx, dome.cy - dome.radius);
-  tCtx.lineTo(dome.cx, dome.cy + dome.radius);
+  tCtx.moveTo(view.cx, view.zenithY);
+  tCtx.lineTo(view.cx, view.horizonY);
   tCtx.stroke();
+  tCtx.setLineDash([]);
 
-  // 背景星（決定論的座標・実日周運動）
+  // 背景星（南の空側のみ）
   for (const s of bgSkyStars) {
     const posAltAz = raDecToAltAz(s.raDeg, s.decDeg, curLstDeg);
     if (posAltAz.altDeg <= 0) continue;
-    const p = projectAltAz(posAltAz.altDeg, posAltAz.azDeg, dome);
+    const p = projectSouthSky(posAltAz.altDeg, posAltAz.azDeg, view);
+    if (p.zSky < -0.05) continue;
     const altFade = posAltAz.altDeg < 8 ? posAltAz.altDeg / 8 : 1;
+    const azFade = p.zSky < 0.08 ? clamp((p.zSky + 0.05) / 0.13, 0, 1) : 1;
     const twinkle = Math.sin(twinkleTime * s.twinkleSpeed + s.phase) * 0.14;
-    tCtx.globalAlpha = Math.max(0.03, Math.min(0.82, (s.alpha + twinkle) * altFade));
+    tCtx.globalAlpha = Math.max(0.03, Math.min(0.82, (s.alpha + twinkle) * altFade * azFade));
     tCtx.fillStyle = s.tint;
     tCtx.beginPath();
     tCtx.arc(p.x, p.y, s.r, 0, Math.PI * 2);
     tCtx.fill();
   }
   tCtx.globalAlpha = 1;
-
-  // 天の北極（北極星位置）マーク
-  const polePos = projectAltAz(OBSERVER_LAT_DEG, 0, dome);
-  tCtx.fillStyle = 'rgba(212, 180, 131, 0.65)';
-  tCtx.beginPath();
-  tCtx.arc(polePos.x, polePos.y, 1.8, 0, Math.PI * 2);
-  tCtx.fill();
-  tCtx.strokeStyle = 'rgba(212, 180, 131, 0.25)';
-  tCtx.lineWidth = 0.8;
-  tCtx.beginPath();
-  tCtx.arc(polePos.x, polePos.y, 5, 0, Math.PI * 2);
-  tCtx.stroke();
-
   tCtx.restore();
 
-  // 地平線リング（真鍮細線）と 4方位ラベル
+  // 地平線の下の静謐なシルエット
+  tCtx.fillStyle = '#040509';
+  tCtx.fillRect(0, view.horizonY, tWidth, tHeight - view.horizonY);
+
+  // 地平線ライン＆方位目盛 (E / SE / S / SW / W)
   tCtx.save();
-  tCtx.strokeStyle = 'rgba(212, 180, 131, 0.34)';
-  tCtx.lineWidth = 1.1;
+  tCtx.strokeStyle = 'rgba(212, 180, 131, 0.32)';
+  tCtx.lineWidth = 1;
   tCtx.beginPath();
-  tCtx.arc(dome.cx, dome.cy, dome.radius, 0, Math.PI * 2);
+  tCtx.moveTo(0, view.horizonY);
+  tCtx.lineTo(tWidth, view.horizonY);
   tCtx.stroke();
 
+  const azMarks = [
+    { az: 90, label: 'E' },
+    { az: 135, label: 'SE' },
+    { az: 180, label: 'S' },
+    { az: 225, label: 'SW' },
+    { az: 270, label: 'W' }
+  ];
   tCtx.font = '500 10px "IBM Plex Mono", sans-serif';
-  tCtx.fillStyle = 'rgba(212, 180, 131, 0.72)';
   tCtx.textAlign = 'center';
-  tCtx.textBaseline = 'middle';
-  tCtx.fillText('N', dome.cx, dome.cy - dome.radius - 11);
-  tCtx.fillText('S', dome.cx, dome.cy + dome.radius + 11);
-  tCtx.fillText('E', dome.cx - dome.radius - 11, dome.cy);
-  tCtx.fillText('W', dome.cx + dome.radius + 11, dome.cy);
+  tCtx.textBaseline = 'top';
+  for (const m of azMarks) {
+    const p = projectSouthSky(0, m.az, view);
+    tCtx.strokeStyle = m.az === 180 ? 'rgba(212, 180, 131, 0.55)' : 'rgba(212, 180, 131, 0.25)';
+    tCtx.beginPath();
+    tCtx.moveTo(p.x, view.horizonY - 3);
+    tCtx.lineTo(p.x, view.horizonY + 3);
+    tCtx.stroke();
+
+    tCtx.fillStyle = m.az === 180 ? 'rgba(212, 180, 131, 0.85)' : 'rgba(138, 147, 166, 0.65)';
+    tCtx.fillText(m.label, p.x, view.horizonY + 6);
+  }
   tCtx.restore();
 
-  // 保存された各星座の天球連動描画
+  // 保存された各星座の南天描画
   let visibleCount = 0;
-  const targetRadius = Math.max(20, Math.min(54, dome.radius * 0.165));
+  const nextHits = [];
+  const targetRadius = Math.max(24, Math.min(64, Math.min(tWidth, view.skyHeight) * 0.14));
 
   for (const item of preparedConstellations) {
     const posAltAz = raDecToAltAz(item.raDeg, item.decDeg, curLstDeg);
     if (posAltAz.altDeg < -3) continue;
 
+    const curPos = projectSouthSky(Math.max(0, posAltAz.altDeg), posAltAz.azDeg, view);
+    if (curPos.zSky < -0.06) continue;
+
     visibleCount++;
-    const visAlpha = posAltAz.altDeg < 6
+    const altFade = posAltAz.altDeg < 6
       ? clamp((posAltAz.altDeg + 3) / 9, 0.08, 1)
       : 1;
+    const azFade = curPos.zSky < 0.12
+      ? clamp((curPos.zSky + 0.06) / 0.18, 0.08, 1)
+      : 1;
+    const visAlpha = altFade * azFade;
 
-    const curPos = projectAltAz(Math.max(0, posAltAz.altDeg), posAltAz.azDeg, dome);
+    const isHovered = item.id === hoveredConstellationId;
     const scale = targetRadius / item.normRadius;
-    const starSizeMul = Math.max(0.45, Math.min(0.86, scale / 380));
+    const starSizeMul = Math.max(0.50, Math.min(0.95, scale / 360));
 
-    // 天の北極方向が星座の上向きになる自然な姿勢角
-    const angle = Math.atan2(polePos.x - curPos.x, -(polePos.y - curPos.y));
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
+    // パララクティック角（南中時は0°になり、ユーザー指定の回転角ぴったりになる）
+    const decRad = item.decDeg * DEG2RAD;
+    const hRad = posAltAz.hourAngleRad;
+    const parallacticRad = Math.atan2(
+      COS_PHI * Math.sin(hRad),
+      SIN_PHI * Math.cos(decRad) - COS_PHI * Math.sin(decRad) * Math.cos(hRad)
+    );
+    const totalAngleRad = item.sky.rotation * DEG2RAD + parallacticRad;
+    const cosA = Math.cos(totalAngleRad);
+    const sinA = Math.sin(totalAngleRad);
 
     const starPosMap = new Map();
+    const starPoints = [];
+    let minStarScreenY = curPos.y;
     let maxStarScreenY = curPos.y;
+
     for (const s of item.stars) {
       const dx = (s.nx - item.centerNx) * scale;
       const dy = (s.ny - item.centerNy) * scale;
@@ -435,17 +440,29 @@ function drawTheaterFrame(dt) {
         y: curPos.y + dx * sinA + dy * cosA
       };
       starPosMap.set(s.id, p);
+      starPoints.push(p);
+      if (p.y < minStarScreenY) minStarScreenY = p.y;
       if (p.y > maxStarScreenY) maxStarScreenY = p.y;
     }
+
+    nextHits.push({
+      id: item.id,
+      cx: curPos.x,
+      cy: curPos.y,
+      hitRadius: Math.max(32, targetRadius + 14),
+      starPoints
+    });
 
     tCtx.save();
     tCtx.globalAlpha = visAlpha;
 
     // 星座線
-    tCtx.lineWidth = 0.95;
-    tCtx.strokeStyle = 'rgba(220, 228, 242, 0.56)';
+    tCtx.lineWidth = isHovered ? 1.35 : 0.95;
+    tCtx.strokeStyle = isHovered
+      ? 'rgba(236, 224, 198, 0.85)'
+      : 'rgba(220, 228, 242, 0.56)';
     if (item.lineStyle === 'dashed') {
-      tCtx.setLineDash([3, 3.5]);
+      tCtx.setLineDash([3.5, 4]);
     } else {
       tCtx.setLineDash([]);
     }
@@ -481,11 +498,11 @@ function drawTheaterFrame(dt) {
       const p = starPosMap.get(s.id);
       if (!p) continue;
 
-      const r = s.size * starSizeMul;
-      const haloR = r * 3.8;
+      const r = s.size * starSizeMul * (isHovered ? 1.12 : 1);
+      const haloR = r * 4.0;
       const halo = tCtx.createRadialGradient(p.x, p.y, 0, p.x, p.y, haloR);
       halo.addColorStop(0, hexToRgba(s.color, 1));
-      halo.addColorStop(0.22, hexToRgba(s.color, 0.4));
+      halo.addColorStop(0.22, hexToRgba(s.color, isHovered ? 0.52 : 0.4));
       halo.addColorStop(0.55, hexToRgba(s.color, 0.08));
       halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
       tCtx.fillStyle = halo;
@@ -494,9 +511,9 @@ function drawTheaterFrame(dt) {
       tCtx.fill();
 
       if (s.size >= 4.5) {
-        const sp = r * 2.1;
-        tCtx.strokeStyle = hexToRgba(s.color, 0.34);
-        tCtx.lineWidth = 0.7;
+        const sp = r * 2.2;
+        tCtx.strokeStyle = hexToRgba(s.color, isHovered ? 0.48 : 0.34);
+        tCtx.lineWidth = 0.75;
         tCtx.beginPath();
         tCtx.moveTo(p.x - sp, p.y); tCtx.lineTo(p.x + sp, p.y);
         tCtx.moveTo(p.x, p.y - sp); tCtx.lineTo(p.x, p.y + sp);
@@ -505,24 +522,63 @@ function drawTheaterFrame(dt) {
 
       tCtx.fillStyle = '#ffffff';
       tCtx.beginPath();
-      tCtx.arc(p.x, p.y, r * 0.54, 0, Math.PI * 2);
+      tCtx.arc(p.x, p.y, r * 0.55, 0, Math.PI * 2);
       tCtx.fill();
     }
 
-    // 星座名（水平保持）
-    const fontSize = Math.max(10, Math.min(12.5, targetRadius * 0.25));
-    tCtx.font = `400 ${fontSize}px "Shippori Mincho", serif`;
-    tCtx.fillStyle = 'rgba(212, 180, 131, 0.85)';
-    tCtx.textAlign = 'center';
-    tCtx.textBaseline = 'top';
-    tCtx.fillText(item.name.split('').join(' '), curPos.x, maxStarScreenY + 8);
+    // カーソル（またはタップ）が合っている星座のみ名前を表示
+    if (isHovered) {
+      const fontSize = Math.max(11, Math.min(13.5, targetRadius * 0.24));
+      tCtx.font = `400 ${fontSize}px "Shippori Mincho", serif`;
+      tCtx.fillStyle = 'rgba(212, 180, 131, 0.94)';
+      tCtx.textAlign = 'center';
+
+      const belowY = maxStarScreenY + 12;
+      if (belowY <= view.horizonY - 20) {
+        tCtx.textBaseline = 'top';
+        tCtx.fillText(item.name.split('').join(' '), curPos.x, belowY);
+      } else {
+        tCtx.textBaseline = 'bottom';
+        tCtx.fillText(item.name.split('').join(' '), curPos.x, Math.max(view.zenithY + 18, minStarScreenY - 10));
+      }
+    }
 
     tCtx.restore();
   }
 
-  if (visibleInfoEl) {
-    visibleInfoEl.textContent = `${OBSERVER_LAT_DEG}°N · VISIBLE ${visibleCount} / ${preparedConstellations.length} · ${viewDateStr} ${formatHourFloatToHHMM(viewHourFloat)}`;
+  renderedHits = nextHits;
+
+  if (hoveredConstellationId && !nextHits.some(h => h.id === hoveredConstellationId)) {
+    hoveredConstellationId = null;
   }
+
+  if (visibleInfoEl) {
+    visibleInfoEl.textContent = `${OBSERVER_LAT_DEG}°N SOUTH SKY · VISIBLE ${visibleCount} / ${preparedConstellations.length} · ${viewDateStr} ${formatHourFloatToHHMM(viewHourFloat)}`;
+  }
+}
+
+function findHitConstellationAt(sx, sy) {
+  let bestId = null;
+  let bestDist = Infinity;
+
+  for (const h of renderedHits) {
+    const centerDist = Math.hypot(sx - h.cx, sy - h.cy);
+    let minStarDist = Infinity;
+    for (const pt of h.starPoints) {
+      const d = Math.hypot(sx - pt.x, sy - pt.y);
+      if (d < minStarDist) minStarDist = d;
+    }
+
+    const hit = minStarDist <= 28 || centerDist <= h.hitRadius;
+    if (hit) {
+      const score = Math.min(centerDist, minStarDist);
+      if (score < bestDist) {
+        bestDist = score;
+        bestId = h.id;
+      }
+    }
+  }
+  return bestId;
 }
 
 function theaterLoop(nowMs) {
@@ -550,6 +606,36 @@ export function initTheater(overlay, canvas, empty) {
   visibleInfoEl = document.getElementById('theaterVisibleInfo');
 
   initDeterministicCelestialBackdrop();
+
+  const getCanvasPos = e => {
+    const rect = canvasEl.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  canvasEl.addEventListener('pointermove', e => {
+    if (!state.isTheaterOpen || (e.pointerType || 'mouse') !== 'mouse') return;
+    const pos = getCanvasPos(e);
+    const hitId = findHitConstellationAt(pos.x, pos.y);
+    hoveredConstellationId = hitId;
+    canvasEl.style.cursor = hitId ? 'pointer' : 'default';
+  });
+
+  canvasEl.addEventListener('pointerleave', e => {
+    if ((e.pointerType || 'mouse') === 'mouse') {
+      hoveredConstellationId = null;
+      canvasEl.style.cursor = 'default';
+    }
+  });
+
+  canvasEl.addEventListener('pointerdown', e => {
+    if (!state.isTheaterOpen) return;
+    const pos = getCanvasPos(e);
+    const hitId = findHitConstellationAt(pos.x, pos.y);
+    hoveredConstellationId = hitId;
+    if ((e.pointerType || 'mouse') === 'mouse') {
+      canvasEl.style.cursor = hitId ? 'pointer' : 'default';
+    }
+  });
 
   if (dateInputEl) {
     const onDateChange = () => {
@@ -616,6 +702,8 @@ export function openTheater() {
   twinkleTime = 0;
   isTimePlaying = false;
   lastUiSyncTime = -1;
+  hoveredConstellationId = null;
+  renderedHits = [];
   viewDateStr = getLocalTodayStr();
   viewHourFloat = 21;
   syncHudInputs(true);
@@ -639,6 +727,8 @@ export function closeTheater() {
   if (!overlayEl) return;
   state.isTheaterOpen = false;
   isTimePlaying = false;
+  hoveredConstellationId = null;
+  renderedHits = [];
   overlayEl.classList.remove('open');
   preparedConstellations = [];
   tWidth = 0;
