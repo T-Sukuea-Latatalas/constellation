@@ -168,7 +168,7 @@
     </div>
   </section>
 
-  <!-- 星空シアター（南の空＋カレンダー＆時計＆速度調整） -->
+  <!-- 星空シアター（南の空＋カレンダー＆時計＆速度・結線設定） -->
   <section class="theater-overlay" id="theaterOverlay" role="dialog" aria-modal="true" aria-label="星空シアター">
     <canvas id="theaterCanvas"></canvas>
     <div class="theater-empty" id="theaterEmpty" style="display:none;">
@@ -198,12 +198,21 @@
         </div>
       </div>
       <div class="theater-hud-speed-row">
-        <span class="theater-hud-label">SPEED / 進行速度</span>
-        <div class="seg-control" id="theaterSpeedToggle">
-          <button class="seg-btn" data-speed="0.00027778" type="button">実時間</button>
-          <button class="seg-btn" data-speed="0.083333" type="button">5分/s</button>
-          <button class="seg-btn active" data-speed="0.5" type="button">30分/s</button>
-          <button class="seg-btn" data-speed="2" type="button">2時間/s</button>
+        <div class="theater-hud-actions">
+          <span class="theater-hud-label">SPEED / 速度</span>
+          <div class="seg-control" id="theaterSpeedToggle">
+            <button class="seg-btn" data-speed="0.00027778" type="button">実時間</button>
+            <button class="seg-btn" data-speed="0.083333" type="button">5分/s</button>
+            <button class="seg-btn active" data-speed="0.5" type="button">30分/s</button>
+            <button class="seg-btn" data-speed="2" type="button">2時間/s</button>
+          </div>
+        </div>
+        <div class="theater-hud-actions">
+          <span class="theater-hud-label">LINES / 結線</span>
+          <div class="seg-control" id="theaterLinesToggle">
+            <button class="seg-btn active" data-lines="on" type="button">表示</button>
+            <button class="seg-btn" data-lines="off" type="button">非表示</button>
+          </div>
         </div>
       </div>
       <div class="theater-hud-meta" id="theaterVisibleInfo">35°N SOUTH SKY · VISIBLE 0 / 0</div>
