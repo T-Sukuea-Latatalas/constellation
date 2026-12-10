@@ -38,6 +38,7 @@ let viewDateStr = '';
 let viewHourFloat = 21;
 let isTimePlaying = false;
 let hoursPerSec = 0.5; // デフォルト: 30分/s
+let showTheaterLines = true;
 let lastUiSyncTime = -1;
 
 let preparedConstellations = [];
@@ -547,39 +548,41 @@ function drawTheaterFrame(dt) {
     tCtx.save();
     tCtx.globalAlpha = baseVis;
 
-    // 星座線
-    tCtx.lineWidth = isHovered ? 1.4 : 0.98;
-    tCtx.strokeStyle = isHovered
-      ? 'rgba(236, 224, 198, 0.88)'
-      : 'rgba(220, 228, 242, 0.58)';
-    if (item.lineStyle === 'dashed') {
-      tCtx.setLineDash([3.5, 4]);
-    } else {
+    // 星座線（表示設定がオンのときのみ描画）
+    if (showTheaterLines) {
+      tCtx.lineWidth = isHovered ? 1.4 : 0.98;
+      tCtx.strokeStyle = isHovered
+        ? 'rgba(236, 224, 198, 0.88)'
+        : 'rgba(220, 228, 242, 0.58)';
+      if (item.lineStyle === 'dashed') {
+        tCtx.setLineDash([3.5, 4]);
+      } else {
+        tCtx.setLineDash([]);
+      }
+
+      for (const l of item.lines) {
+        const p1 = starPosMap.get(l.from);
+        const p2 = starPosMap.get(l.to);
+        if (!p1 || !p2) continue;
+
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        const dist = Math.hypot(dx, dy);
+        const gap1 = p1.star.size * starSizeMul + 4;
+        const gap2 = p2.star.size * starSizeMul + 4;
+
+        if (dist > gap1 + gap2) {
+          const ux = dx / dist;
+          const uy = dy / dist;
+          tCtx.beginPath();
+          tCtx.moveTo(p1.x + ux * gap1, p1.y + uy * gap1);
+          tCtx.lineTo(p2.x - ux * gap2, p2.y - uy * gap2);
+          tCtx.stroke();
+        }
+      }
+
       tCtx.setLineDash([]);
     }
-
-    for (const l of item.lines) {
-      const p1 = starPosMap.get(l.from);
-      const p2 = starPosMap.get(l.to);
-      if (!p1 || !p2) continue;
-
-      const dx = p2.x - p1.x;
-      const dy = p2.y - p1.y;
-      const dist = Math.hypot(dx, dy);
-      const gap1 = p1.star.size * starSizeMul + 4;
-      const gap2 = p2.star.size * starSizeMul + 4;
-
-      if (dist > gap1 + gap2) {
-        const ux = dx / dist;
-        const uy = dy / dist;
-        tCtx.beginPath();
-        tCtx.moveTo(p1.x + ux * gap1, p1.y + uy * gap1);
-        tCtx.lineTo(p2.x - ux * gap2, p2.y - uy * gap2);
-        tCtx.stroke();
-      }
-    }
-
-    tCtx.setLineDash([]);
 
     // 恒星
     for (const s of item.stars) {
@@ -825,6 +828,14 @@ export function initTheater(overlay, canvas, empty) {
         hoursPerSec = spd;
         speedButtons.forEach(b => b.classList.toggle('active', b === btn));
       }
+    });
+  });
+
+  const lineButtons = document.querySelectorAll('#theaterLinesToggle .seg-btn');
+  lineButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      showTheaterLines = btn.dataset.lines === 'on';
+      lineButtons.forEach(b => b.classList.toggle('active', b === btn));
     });
   });
 }
