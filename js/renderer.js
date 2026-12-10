@@ -152,13 +152,6 @@ function computeScheduleForViewport(w, h, mapPointFn) {
   const tStarsEnd = tQuiet + Math.max(0, state.stars.length - 1) * pb.starDelay + pb.starFade;
   const tLinesStart = state.stars.length > 0 ? tStarsEnd + 160 : tQuiet;
 
-  const cx = w / 2;
-  const cy = h / 2;
-  const distToCenter = id => {
-    const p = starScreenPos.get(id);
-    return p ? Math.hypot(p.x - cx, p.y - cy) : Infinity;
-  };
-
   const adj = new Map();
   for (const l of state.lines) {
     if (!adj.has(l.from)) adj.set(l.from, []);
@@ -166,22 +159,99 @@ function computeScheduleForViewport(w, h, mapPointFn) {
     adj.get(l.from).push(l.to);
     adj.get(l.to).push(l.from);
   }
-  for (const neighbors of adj.values()) {
-    neighbors.sort((idA, idB) => distToCenter(idA) - distToCenter(idB));
+
+  // 星の位置から全体の重心を算出（フォールバック用に画面中央）
+  let sumAllX = 0;
+  let sumAllY = 0;
+  let allCount = 0;
+  for (const id of adj.keys()) {
+    const p = starScreenPos.get(id);
+    if (p) {
+      sumAllX += p.x;
+      sumAllY += p.y;
+      allCount++;
+    }
   }
+  const globalCx = allCount > 0 ? sumAllX / allCount : w / 2;
+  const globalCy = allCount > 0 ? sumAllY / allCount : h / 2;
+
+  const distToGlobalCenter = id => {
+    const p = starScreenPos.get(id);
+    return p ? Math.hypot(p.x - globalCx, p.y - globalCy) : Infinity;
+  };
+
+  // 連結成分を抽出し、それぞれの星群の位置から中央（重心）を算出する
+  const compVisited = new Set();
+  const components = [];
+  const connectedStarIds = [...adj.keys()].sort((a, b) => distToGlobalCenter(a) - distToGlobalCenter(b));
+
+  for (const seedId of connectedStarIds) {
+    if (compVisited.has(seedId)) continue;
+    const compNodes = [];
+    const stack = [seedId];
+    compVisited.add(seedId);
+
+    while (stack.length > 0) {
+      const cur = stack.pop();
+      compNodes.push(cur);
+      for (const nb of adj.get(cur) || []) {
+        if (!compVisited.has(nb)) {
+          compVisited.add(nb);
+          stack.push(nb);
+        }
+      }
+    }
+
+    let compSumX = 0;
+    let compSumY = 0;
+    let compCount = 0;
+    for (const cid of compNodes) {
+      const p = starScreenPos.get(cid);
+      if (p) {
+        compSumX += p.x;
+        compSumY += p.y;
+        compCount++;
+      }
+    }
+    const compCx = compCount > 0 ? compSumX / compCount : globalCx;
+    const compCy = compCount > 0 ? compSumY / compCount : globalCy;
+
+    components.push({
+      nodes: compNodes,
+      cx: compCx,
+      cy: compCy,
+      distGlobal: Math.hypot(compCx - globalCx, compCy - globalCy)
+    });
+  }
+
+  components.sort((a, b) => a.distGlobal - b.distGlobal);
 
   const edgeKey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
   const processedEdges = new Set();
   const visitedNodes = new Set();
   const lineSchedule = [];
 
-  const connectedStarIds = [...adj.keys()].sort((a, b) => distToCenter(a) - distToCenter(b));
   let componentBaseTime = tLinesStart;
   const depthStep = pb.lineDur * 0.72;
   const siblingStep = 65;
 
-  for (const startId of connectedStarIds) {
-    if (visitedNodes.has(startId)) continue;
+  for (const comp of components) {
+    const distToCompCenter = id => {
+      const p = starScreenPos.get(id);
+      return p ? Math.hypot(p.x - comp.cx, p.y - comp.cy) : Infinity;
+    };
+
+    // 星群の中央（重心）に最も近い星を起点とする
+    const sortedCompNodes = [...comp.nodes].sort((a, b) => distToCompCenter(a) - distToCompCenter(b));
+    const startId = sortedCompNodes[0];
+    if (startId === undefined || visitedNodes.has(startId)) continue;
+
+    for (const cid of comp.nodes) {
+      const neighbors = adj.get(cid);
+      if (neighbors) {
+        neighbors.sort((idA, idB) => distToCompCenter(idA) - distToCompCenter(idB));
+      }
+    }
 
     const queue = [{ id: startId, depth: 0 }];
     visitedNodes.add(startId);
@@ -1062,11 +1132,7 @@ export function stopPlayback(completedNormally = false, callbacks = {}) {
   if (!state.playback.active) return;
 
   state.playback.active = false;
-  if (!completedNormally && onCaptionOpacityReset) {
-    onCaptionOpacityReset();
-  } else if (completedNormally && onCaptionOpacityReset) {
-    onCaptionOpacityReset();
-  }
+  if (onCaptionOpacityReset) onCaptionOpacityReset();
   if (onUpdateUI) onUpdateUI();
 }
 
